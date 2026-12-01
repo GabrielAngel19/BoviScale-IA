@@ -33,6 +33,7 @@ def create_app() -> Flask:
         HERE.parent / "artifacts" / "boviscale" / "runs" / DEFAULT_PREDICTION_RUN
     )
     model_dir = Path(os.environ.get("BOVISCALE_MODEL_DIR", str(default_model)))
+    model_version = DEFAULT_PREDICTION_RUN if model_dir.resolve() == bundled_model else model_dir.name
     encoder = Encoder.from_run(model_dir / ENCODER_FILENAME)
     model = load_regressor(model_dir)
     formats = list(IMAGE_FORMATS.values())
@@ -44,8 +45,8 @@ def create_app() -> Flask:
     def response_headers(response):
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
-        if model_dir.name != "model" and all(c.isascii() and (c.isalnum() or c in "-_") for c in model_dir.name):
-            response.headers["X-BoviScale-Model-Version"] = model_dir.name
+        if model_version not in ("", "model") and all(c.isascii() and (c.isalnum() or c in "-_") for c in model_version):
+            response.headers["X-BoviScale-Model-Version"] = model_version
         return response
 
     @app.errorhandler(HTTPException)

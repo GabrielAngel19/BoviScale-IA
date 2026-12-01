@@ -2,6 +2,34 @@
 
 Modelo experimental de estimación del peso bovino. Esta versión, `field-bandas-v1`, utiliza MobileNetV2 en ONNX y un regresor Ridge. Recibe una o dos fotografías del mismo bovino y devuelve un peso en kg. Con dos fotos promedia las dos predicciones.
 
+## Desplegar la API en Railway
+
+El servicio ejecuta `field-bandas-v1` en CPU y carga los pesos incluidos en Git al arrancar. El contenedor sirve la API de inferencia. El piloto con cámara y su historial se ejecutan por separado. Para este servicio basta una instancia, sin base de datos ni volumen.
+
+1. En el proyecto de Railway donde quieras alojar el modelo, añade un servicio desde **GitHub Repo** y selecciona **GabrielAngel19/BoviScale-IA**, rama **main**. Si Railway solicita acceso al repositorio privado, selecciona ese repositorio en GitHub. [Crear un proyecto en Railway](https://railway.com/new)
+2. En **Variables**, crea `BOVISCALE_API_KEY` con un secreto aleatorio de al menos 32 caracteres de `A-Z`, `a-z`, `0-9`, `_` o `-`. Para generar uno y copiarlo al portapapeles desde PowerShell con el entorno local preparado, ejecuta `.\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_hex(32))" | Set-Clipboard`. Guarda la clave en tu gestor de contraseñas y pégala en Railway. La clave corresponde al servidor que llama al modelo.
+3. Pulsa **Deploy** tras guardar la variable. Usa la raíz del repositorio y deja los comandos de compilación y arranque con sus valores predeterminados. Railway lee `railway.json`, construye el Dockerfile y comprueba `/healthz`. Waitress escucha en el puerto de la variable `PORT`, con 8080 como valor predeterminado. [Configuración de Railway](https://docs.railway.com/config-as-code/reference)
+4. Para probar desde tu PC, ve a **Settings → Networking → Generate Domain**. Si Railway pide un puerto de destino, usa el puerto del servicio. Para llamadas desde otro servicio del mismo proyecto y entorno también puedes usar el dominio privado asignado por Railway y el puerto del modelo. [Red pública](https://docs.railway.com/networking/public-networking) · [Red privada](https://docs.railway.com/networking/private-networking)
+
+### Comprobar el despliegue desde PowerShell
+
+Introduce el dominio HTTPS generado y la ruta de una foto lateral de un bovino. El primer comando HTTP debe devolver `{"status":"ok"}`. El segundo debe devolver `estimated_weight_kg`. Para probar dos vistas, añade la foto del lado opuesto al mismo arreglo `images`. Cada imagen puede pesar hasta 8 MiB.
+
+```powershell
+$base = (Read-Host 'URL HTTPS del servicio en Railway').TrimEnd('/')
+Invoke-RestMethod "$base/healthz"
+
+$foto = Get-Item -LiteralPath (Read-Host 'Ruta de la foto JPEG, PNG o WebP')
+$imagenes = @([Convert]::ToBase64String([IO.File]::ReadAllBytes($foto.FullName)))
+$clave = Read-Host 'BOVISCALE_API_KEY' -AsSecureString
+$headers = @{ Authorization = 'Bearer ' + [Net.NetworkCredential]::new('', $clave).Password }
+Invoke-RestMethod "$base/api/predict" -Method Post -Headers $headers -ContentType 'application/json' -Body (@{ images = $imagenes } | ConvertTo-Json -Compress)
+```
+
+Si el servicio falla al arrancar, revisa en los logs de Railway que `BOVISCALE_API_KEY` esté configurada. Un HTTP 401 en la predicción indica que falta la clave correcta. Un HTTP 422 indica que la foto no se pudo procesar.
+
+**Integración con GanaBivi.** La versión revisada del backend (`d7da546`) envía un objeto `image` y espera `estimated_weight` y `weight_unit`. Para usar este despliegue desde el apartado de pesaje hace falta adaptar también la autenticación, convertir la solicitud al arreglo `images` y leer `estimated_weight_kg` de la respuesta.
+
 ## Abrir el piloto con cámara en Windows
 
 Con Git y Python 3.12 instalados, abre PowerShell. La primera vez, clona el repositorio privado con una cuenta que tenga acceso e instala las dependencias:

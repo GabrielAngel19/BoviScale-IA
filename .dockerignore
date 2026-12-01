@@ -1,0 +1,12 @@
+**
+!Dockerfile
+!requirements.txt
+!remote_api.py
+!inference.py
+!vision.py
+!weight_lab.py
+!yolo_cow_cropper.py
+!model/
+model/**
+!model/encoder.onnx
+!model/regressor.npz
