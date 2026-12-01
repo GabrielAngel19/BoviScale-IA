@@ -7,7 +7,9 @@ from datetime import date
 from functools import lru_cache
 from io import BytesIO, StringIO
 from math import isfinite
+import os
 from pathlib import Path
+from urllib.parse import urlsplit
 import sqlite3
 from statistics import mean
 from tempfile import TemporaryFile
@@ -183,7 +185,14 @@ def export_csv(records: list[dict], files: dict[tuple[int, int], str]) -> bytes:
     return buffer.getvalue().encode("utf-8-sig")
 
 
-def create_app(database: Path = DEFAULT_DATABASE) -> Flask:
+def create_app(database: Path = DEFAULT_DATABASE, *, mobile_origin=None, mobile_login=None) -> Flask:
+    trusted_hosts = ["localhost", "127.0.0.1"]
+    if mobile_origin:
+        url = urlsplit(mobile_origin)
+        if not (mobile_login and url.scheme == "https" and url.hostname and url.hostname.endswith(".ts.net")
+                and not url.username and not url.password and not url.path and not url.query and not url.fragment):
+            raise ValueError("Configura el origen HTTPS de Tailscale y la cuenta autorizada.")
+        trusted_hosts.append(url.hostname)
     for filename in (ENCODER_FILENAME, REGRESSOR_FILENAME):
         if not (MODEL / filename).is_file():
             raise FileNotFoundError(f"Falta el archivo del modelo: {MODEL / filename}")
@@ -193,7 +202,7 @@ def create_app(database: Path = DEFAULT_DATABASE) -> Flask:
 
     app = Flask(__name__, static_folder=None)
     app.config.update(
-        TRUSTED_HOSTS=["localhost", "127.0.0.1"],
+        TRUSTED_HOSTS=trusted_hosts,
         MAX_CONTENT_LENGTH=BODY_LIMIT,
         MAX_FORM_MEMORY_SIZE=256 * 1024,
         MAX_FORM_PARTS=16,
@@ -206,11 +215,14 @@ def create_app(database: Path = DEFAULT_DATABASE) -> Flask:
 
     @app.before_request
     def same_origin_mutations():
+        if mobile_origin and request.headers.get("Tailscale-User-Login", "").casefold() != mobile_login.casefold():
+            abort(403, "Accede con la cuenta de Tailscale autorizada.")
         if request.method not in {"GET", "HEAD", "OPTIONS"}:
             origin = request.headers.get("Origin")
             fetch_site = request.headers.get("Sec-Fetch-Site")
-            if (origin and origin != request.host_url.rstrip("/")) or fetch_site in {"cross-site", "same-site"}:
-                abort(403, "Abre el piloto directamente en este equipo.")
+            expected_origin = mobile_origin or request.host_url.rstrip("/")
+            if (origin and origin != expected_origin) or fetch_site in {"cross-site", "same-site"}:
+                abort(403, "Abre el piloto desde su dirección autorizada.")
 
     @app.after_request
     def response_headers(response):
@@ -354,10 +366,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--db", type=Path, default=DEFAULT_DATABASE)
+    parser.add_argument("--tailscale-origin", help="Origen HTTPS privado del piloto detrás de Tailscale Serve.")
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("El puerto debe estar entre 1 y 65535.")
-    app = create_app(args.db)
+    app = create_app(args.db, mobile_origin=args.tailscale_origin,
+                     mobile_login=os.environ.get("BOVISCALE_PILOT_TAILSCALE_LOGIN"))
     print(f"BoviScale Piloto: http://127.0.0.1:{args.port}/", flush=True)
     serve(app, host="127.0.0.1", port=args.port, threads=2, max_request_body_size=BODY_LIMIT)
 
