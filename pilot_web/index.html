@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Piloto de campo · BoviScale</title>
+  <link rel="stylesheet" href="/assets/pilot.css">
+  <script src="/assets/pilot.js" defer></script>
+</head>
+<body>
+  <header class="hero">
+    <div class="shell hero-content">
+      <div class="wordmark">BoviScale</div>
+      <h1>Piloto de campo</h1>
+      <p>Estima el peso de un bovino por fotografía y compara el resultado con la báscula.</p>
+    </div>
+  </header>
+  <main class="shell">
+    <p id="page-error" class="notice error" role="alert" hidden></p>
+    <div class="workspace">
+      <section class="panel" aria-labelledby="capture-title">
+        <div class="section-heading">
+          <h2 id="capture-title">Registrar una prueba</h2>
+          <p>Usa una o dos fotos laterales del mismo animal, solo y de cuerpo completo.</p>
+        </div>
+        <form id="capture" enctype="multipart/form-data">
+          <div class="fields">
+            <label>Arete o ID <span aria-hidden="true">*</span><input name="animal_id" maxlength="80" required placeholder="BOV-017"></label>
+            <label>Rancho <span aria-hidden="true">*</span><input name="ranch" maxlength="80" required placeholder="Rancho A"></label>
+            <label>Tipo o raza <small>Opcional</small><input name="cattle_type" maxlength="80" placeholder="Criollo, cruza, Angus…"></label>
+            <label>Fecha de las fotos <span aria-hidden="true">*</span><input type="date" name="captured_on" id="capture-date" required></label>
+            <label class="wide">Versión del modelo <span aria-hidden="true">*</span><select name="model" id="capture-model" required></select></label>
+          </div>
+          <fieldset class="photo-area">
+            <legend>Fotos del animal</legend>
+            <div class="fields">
+              <div class="upload">
+                <label for="photo-one">Foto 1 · Perfil lateral <span aria-hidden="true">*</span></label>
+                <button type="button" data-camera="photo-one" aria-haspopup="dialog">Abrir cámara para foto 1</button>
+                <input id="photo-one" class="picture" type="file" name="photos" accept="image/jpeg,image/png,image/webp" required>
+                <img alt="Vista previa de la primera foto" hidden>
+              </div>
+              <div class="upload">
+                <label for="photo-two">Foto 2 · Lado opuesto <small>Opcional</small></label>
+                <button type="button" data-camera="photo-two" aria-haspopup="dialog">Abrir cámara para foto 2</button>
+                <input id="photo-two" class="picture" type="file" name="photos" accept="image/jpeg,image/png,image/webp">
+                <img alt="Vista previa de la segunda foto" hidden>
+                <button type="button" class="text-button" id="remove-second" hidden>Quitar segunda foto</button>
+              </div>
+            </div>
+            <p class="hint">JPEG, PNG o WebP. Hasta 8 MiB por foto. Con dos fotos se guarda un solo peso.</p>
+            <label class="check">
+              <input type="checkbox" name="retain_photos" value="1">
+              <span>Conservar las fotos originales en este equipo para incluirlas en el ZIP.</span>
+            </label>
+          </fieldset>
+          <div class="fields">
+            <label>Peso de báscula (kg) <small>Opcional</small>
+              <input name="scale_kg" type="number" min="0.1" max="2500" step="any" placeholder="560">
+            </label>
+            <label>Fecha del pesaje
+              <input name="weighed_on" type="date" disabled>
+            </label>
+            <p class="hint wide">Si aún falta pesar al bovino, puedes agregar el dato después desde el historial.</p>
+            <label class="wide">Observaciones <small>Opcional</small>
+              <textarea name="notes" maxlength="300" rows="2" placeholder="Lado de la toma, postura u otra condición de la foto"></textarea>
+            </label>
+          </div>
+          <div class="actions">
+            <button type="submit" id="predict">Estimar y guardar</button>
+            <p id="capture-message" role="status" aria-live="polite" hidden></p>
+          </div>
+        </form>
+      </section>
+
+      <aside class="panel overview" aria-labelledby="summary-title">
+        <div class="section-heading">
+          <h2 id="summary-title">Resultados del piloto</h2>
+          <p>Comparaciones con foto y peso de báscula del mismo día.</p>
+        </div>
+        <label>Versión para el análisis<select id="history-model"></select></label>
+        <div class="metrics">
+          <div class="metric featured"><span>Dentro de ±10%</span><strong id="accuracy">—</strong><small>Meta del piloto: 90%</small></div>
+          <div class="metric"><span>Error absoluto medio</span><strong id="mae">—</strong></div>
+          <div class="metric"><span>Desvío medio</span><strong id="bias">—</strong><small>Estimación menos báscula</small></div>
+          <div class="metric"><span>Comparaciones válidas</span><strong id="matched">0</strong><small id="animal-count">0 bovinos</small></div>
+        </div>
+        <p id="coverage" class="hint"></p>
+        <h3>Por peso de báscula</h3>
+        <div class="range-wrapper">
+          <table class="ranges">
+            <thead><tr><th scope="col">Rango</th><th scope="col">Bovinos</th><th scope="col">±10%</th><th scope="col">Error medio</th></tr></thead>
+            <tbody id="ranges"></tbody>
+          </table>
+        </div>
+        <details>
+          <summary>Por número de fotos</summary>
+          <div class="range-wrapper">
+            <table class="ranges">
+              <thead><tr><th scope="col">Fotos</th><th scope="col">Bovinos</th><th scope="col">±10%</th><th scope="col">Error medio</th></tr></thead>
+              <tbody id="photo-groups"></tbody>
+            </table>
+          </div>
+        </details>
+        <details>
+          <summary>Por tipo o raza</summary>
+          <p id="type-empty" class="hint" hidden>Aún no hay comparaciones del mismo día.</p>
+          <div class="range-wrapper" id="type-table" hidden>
+            <table class="ranges">
+              <thead><tr><th scope="col">Tipo o raza</th><th scope="col">Bovinos</th><th scope="col">±10%</th><th scope="col">Error medio</th></tr></thead>
+              <tbody id="type-groups"></tbody>
+            </table>
+          </div>
+        </details>
+        <p class="hint">Estos indicadores describen las pruebas registradas. Cada captura cuenta una vez.</p>
+      </aside>
+    </div>
+
+    <section class="panel history" aria-labelledby="history-title">
+      <div class="section-heading history-header">
+        <div>
+          <h2 id="history-title">Historial</h2>
+          <p>Completa los pesajes pendientes. Las exportaciones incluyen todas las versiones.</p>
+        </div>
+        <div class="downloads">
+          <a class="button secondary" href="/api/pilot/export.csv">Exportar CSV</a>
+          <a class="button secondary" href="/api/pilot/export.zip">Exportar ZIP</a>
+        </div>
+      </div>
+      <p class="empty" id="empty-history" hidden>Aún no hay pruebas para esta versión.</p>
+      <div class="table-wrapper" id="history-table" hidden>
+        <table>
+          <thead>
+            <tr><th scope="col">Bovino</th><th scope="col">Captura</th><th scope="col">Estimación</th><th scope="col">Báscula</th><th scope="col">Diferencia</th><th scope="col">Acción</th></tr>
+          </thead>
+          <tbody id="history-rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="camera-dialog" aria-labelledby="camera-title">
+    <h2 id="camera-title">Tomar foto</h2>
+    <p class="hint">Encuadra un solo bovino de perfil, de la cabeza a la cola.</p>
+    <video id="camera-preview" autoplay muted playsinline aria-label="Vista en vivo de la cámara"></video>
+    <p id="camera-status" role="status" aria-live="polite"></p>
+    <div class="dialog-actions">
+      <button type="button" class="secondary" id="camera-close">Cancelar</button>
+      <button type="button" id="camera-shutter" disabled>Tomar foto</button>
+    </div>
+  </dialog>
+  <dialog id="measure-dialog" aria-labelledby="measure-title">
+    <form id="measure" method="dialog">
+      <h2 id="measure-title">Registrar peso de báscula</h2>
+      <p id="measure-context" class="hint"></p>
+      <div class="fields">
+        <label>Peso (kg)<input name="scale_kg" type="number" min="0.1" max="2500" step="any" required></label>
+        <label>Fecha del pesaje<input name="weighed_on" type="date" required></label>
+      </div>
+      <p class="hint">Si el pesaje fue otro día, se guarda como referencia y queda fuera de las métricas.</p>
+      <p id="measure-error" class="notice error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" id="clear-weight" class="text-button">Quitar peso</button>
+        <button type="button" id="cancel-measure" class="secondary">Cancelar</button>
+        <button type="submit" id="save-measure">Guardar peso</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
