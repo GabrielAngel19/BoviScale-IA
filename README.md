@@ -4,7 +4,11 @@ Modelo experimental de estimación del peso bovino. Recibe una o dos fotografía
 
 ## BoviScale Campo para Android
 
-[Descargar el APK para teléfonos Android ARM, versión 8 o superior](mobile/downloads/BoviScale-Campo.apk?raw=true) · [Guía de instalación y entrenamiento](mobile/README.md) · [Verificar SHA-256](mobile/downloads/SHA256SUMS)
+**Versión 0.3.0** · [APK firmado para el equipo](https://raw.githubusercontent.com/GabrielAngel19/BoviScale-IA/41beb2ef389b46f9e6dff1cd8db55087f450c4aa/mobile/downloads/BoviScale-Campo.apk) · [Guía de sincronización y entrenamiento](equipo/README.md)
+
+Con la pestaña **Equipo** puedes vincular teléfonos antes del trabajo de campo. Los pesajes nuevos se guardan sin señal y se envían cuando vuelve internet. Cada rancho tiene su propio ajuste central, independiente del entrenamiento del teléfono. El historial anterior y las pruebas sin vinculación permanecen locales.
+
+[Guía de instalación y entrenamiento](mobile/README.md) · [Verificar SHA-256](mobile/downloads/SHA256SUMS)
 
 La app en React Native funciona sin conexión. Crea un rancho, guarda una o dos fotos por arete y registra el peso de báscula del mismo día. Con cinco bovinos distintos ya puedes entrenar el ajuste de ese rancho. En **Historial** puedes exportar las fotos y los pesajes a un ZIP.
 
