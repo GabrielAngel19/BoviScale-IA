@@ -162,3 +162,9 @@ adb shell am instrument -w -r mx.boviscale.campo.test/.Smoke
 ```
 
 La prueba usa seis JPEG sintéticos, una base aislada y archivos temporales. Comprueba la inferencia ONNX, el entrenamiento con cinco referencias, la predicción sobre la sexta, la recarga del modelo, el contenido del ZIP, la migración de la base anterior, la cola con dos conexiones, las correcciones, bajas, pausas y el aislamiento de ranchos. El APK de instrumentación es solo para pruebas y queda fuera de Git.
+
+## Publicar en GitHub Packages
+
+La [ficha del instalador](downloads/README.md) incluye el enlace directo para Android. Para una versión nueva, publica primero el APK y SHA256SUMS en la rama de trabajo. Usa ese commit en los enlaces de la ficha y en el campo homepage de downloads/package.json. Actualiza la versión del paquete para que coincida con la de mobile/package.json.
+
+Al fusionar el cambio de downloads/package.json en main, la acción comprueba que el enlace entregue el mismo APK firmado y publica el paquete en GitHub Packages. También se puede iniciar desde Actions en main. Cada versión solo puede publicarse una vez. El primer paquete puede quedar privado. Comprueba su visibilidad en Package settings antes de compartir la ficha. El enlace directo al APK del repositorio público funciona independientemente de la visibilidad del paquete.

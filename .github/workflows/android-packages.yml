@@ -1,0 +1,41 @@
+name: Publicar la descarga de Android en GitHub Packages
+
+on:
+  push:
+    branches: [main]
+    paths: [mobile/downloads/package.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publicar:
+    if: github.repository == 'GabrielAngel19/BoviScale-IA' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile/downloads
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            mobile/downloads
+            mobile/package.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://npm.pkg.github.com
+      - name: Verificar instalador y enlace público
+        run: |
+          set -euo pipefail
+          sha256sum --check SHA256SUMS
+          node -e 'const p=require("./package.json"); if(p.version!==require("../package.json").version || !require("fs").readFileSync("README.md","utf8").includes(p.homepage)) process.exit(1)'
+          curl -fsS --proto '=https' --max-time 120 "$(node -p 'require("./package.json").homepage')" | cmp - BoviScale-Campo.apk
+      - name: Publicar la versión firmada
+        run: npm publish --ignore-scripts --registry=https://npm.pkg.github.com
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
