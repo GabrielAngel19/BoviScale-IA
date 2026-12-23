@@ -1,0 +1,287 @@
+"""Sincronización y entrenamiento por rancho. Un proceso Waitress con volumen SQLite."""
+import base64
+from contextlib import closing, contextmanager
+from datetime import date
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import sqlite3
+import time
+from uuid import uuid4
+
+from flask import Flask, abort, request, Response, send_from_directory
+from werkzeug.exceptions import HTTPException
+
+from .training import fit, validate_views
+
+HERE = Path(__file__).parent
+MAX_BYTES = 16 * 1024
+UUID = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
+HEX = re.compile(r"[a-f0-9]{64}")
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS teams (
+  group_id TEXT PRIMARY KEY, name TEXT UNIQUE NOT NULL, salt TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 0, updated INTEGER, report TEXT NOT NULL, model BLOB
+);
+CREATE TABLE IF NOT EXISTS devices (
+  device_id TEXT PRIMARY KEY, group_id TEXT NOT NULL REFERENCES teams, name TEXT NOT NULL,
+  digest TEXT NOT NULL UNIQUE, expires INTEGER NOT NULL, installation TEXT, active INTEGER NOT NULL DEFAULT 1,
+  last_seen INTEGER
+);
+CREATE TABLE IF NOT EXISTS events (
+  device_id TEXT NOT NULL REFERENCES devices, uuid TEXT NOT NULL, revision INTEGER NOT NULL,
+  sequence INTEGER NOT NULL, animal TEXT, date TEXT, kg REAL, girth REAL, v1 BLOB, v2 BLOB,
+  PRIMARY KEY(device_id, uuid)
+);
+CREATE INDEX IF NOT EXISTS device_team ON devices(group_id);
+CREATE INDEX IF NOT EXISTS recent ON events(device_id, date DESC, sequence DESC);
+"""
+
+
+def digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def obj(*keys):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or set(data) != set(keys):
+        abort(400, "Revisa los campos del envío.")
+    return data
+
+
+def checked(value, regex):
+    if not isinstance(value, str) or not regex.fullmatch(value):
+        abort(400, "Identificador no válido.")
+    return value
+
+
+def alias(value):
+    if not isinstance(value, str) or not 1 <= len(value.strip()) <= 40 or not value.isprintable():
+        abort(400, "Usa un alias de 1 a 40 caracteres.")
+    return value.strip()
+
+
+def event():
+    common = ("uuid", "revision", "op")
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or data.get("op") not in ("upsert", "delete"):
+        abort(400, "Operación no válida.")
+    uid = checked(data.get("uuid"), UUID)
+    rev = data.get("revision")
+    if type(rev) is not int or not 1 <= rev <= 2147483647:
+        abort(400, "Revisión no válida.")
+    if data["op"] == "delete":
+        obj(*common)
+        return uid, rev, (None,) * 6
+    obj(*common, "animal", "date", "kg", "girth", "v1", "v2", "encoder")
+    animal = checked(data["animal"], HEX)
+    kg, cm = data["kg"], data["girth"]
+    try:
+        day = date.fromisoformat(data["date"]).isoformat()
+        if (data["encoder"] != "mobilenet-v1" or day != data["date"]
+                or type(kg) not in (float, int) or not 40 <= kg <= 1300
+                or cm is not None and (type(cm) not in (float, int) or not 70 <= cm <= 300)):
+            raise ValueError
+        first = base64.b64decode(data["v1"], validate=True)
+        second = None if data["v2"] is None else base64.b64decode(data["v2"], validate=True)
+        validate_views(first, second)
+    except (TypeError, ValueError, OverflowError):
+        abort(422, "Revisa la fecha, la báscula y los datos de la imagen.")
+    return uid, rev, (animal, day, kg, cm, first, second)
+
+
+def create_app(db_path, admin_hash):
+    if not HEX.fullmatch(admin_hash):
+        raise ValueError("Falta la huella de la clave de administración.")
+    app = Flask(__name__, static_folder=None)
+    app.config["MAX_CONTENT_LENGTH"] = MAX_BYTES
+
+    @contextmanager
+    def database(write=False):
+        with closing(sqlite3.connect(db_path, timeout=10)) as db, db:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys=ON")
+            db.execute("PRAGMA secure_delete=ON")
+            db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            yield db
+
+    with closing(sqlite3.connect(db_path)) as db:
+        db.executescript(SCHEMA)
+
+    @app.after_request
+    def private(response):
+        response.headers.update({
+            "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'self'; form-action 'none'; frame-ancestors 'none'; "
+                                       "base-uri 'none'; object-src 'none'",
+        })
+        return response
+
+    @app.errorhandler(HTTPException)
+    def error(exc):
+        return {"error": exc.description if exc.code != 500 else "Reintenta más tarde."}, exc.code
+
+    @app.errorhandler(sqlite3.Error)
+    def unavailable(_):
+        return {"error": "Almacenamiento no disponible. Reintenta más tarde."}, 503
+
+    @app.get("/")
+    @app.get("/panel.css")
+    @app.get("/panel.js")
+    def panel():
+        return send_from_directory(HERE, request.path[1:] or "panel.html")
+
+    @app.get("/healthz")
+    def health():
+        with database() as db:
+            db.execute("SELECT 1 FROM teams LIMIT 1")
+        return {"status": "ok", "service": "campo-equipo"}
+
+    def token_hash():
+        authorization = request.headers.get("Authorization", "")
+        if not authorization.startswith("Bearer ") or not 32 <= len(authorization[7:]) <= 128:
+            abort(401, "Revisa la clave.")
+        return digest(authorization[7:])
+
+    @app.before_request
+    def admin():
+        if request.path.startswith("/api/admin/") and not secrets.compare_digest(token_hash(), admin_hash):
+            abort(401, "Revisa la clave de administración.")
+
+    @app.post("/api/admin/teams")
+    def create_team():
+        name = alias(obj("name")["name"])
+        group = str(uuid4())
+        with database(True) as db:
+            try:
+                db.execute("INSERT INTO teams(group_id,name,salt,report) VALUES(?,?,?,?)",
+                           (group, name, secrets.token_hex(32), json.dumps(fit([])[0])))
+            except sqlite3.IntegrityError:
+                abort(409, "Elige un alias diferente para este rancho.")
+        return {"group_id": group}, 201
+
+    @app.get("/api/admin/teams")
+    def teams():
+        result = []
+        with database() as db:
+            for team in db.execute("SELECT group_id,name,version,updated,report FROM teams ORDER BY name"):
+                info = dict(team)
+                info["report"] = json.loads(info["report"])
+                devices = []
+                for row in db.execute("""
+                     SELECT d.device_id,d.name,d.last_seen,d.active,d.installation IS NOT NULL linked,
+                            d.expires, COUNT(e.kg) records
+                     FROM devices d LEFT JOIN events e ON e.device_id=d.device_id
+                     WHERE d.group_id=? GROUP BY d.device_id ORDER BY d.rowid""", (team["group_id"],)):
+                    device = dict(row)
+                    device["linked"] = bool(row["linked"])
+                    device["active"] = bool(row["active"] and (row["linked"] or row["expires"] > time.time()))
+                    devices.append(device)
+                info.update(devices=devices, records=sum(d["records"] for d in devices))
+                result.append(info)
+        return {"teams": result}
+
+    @app.post("/api/admin/devices")
+    def invite():
+        data = obj("group_id", "name")
+        group = checked(data["group_id"], UUID)
+        device = str(uuid4())
+        code = "BS1-" + secrets.token_urlsafe(32)
+        with database(True) as db:
+            if not db.execute("SELECT 1 FROM teams WHERE group_id=?", (group,)).fetchone():
+                abort(404, "No se encontró el grupo.")
+            db.execute("INSERT INTO devices(device_id,group_id,name,digest,expires) VALUES(?,?,?,?,?)",
+                       (device, group, alias(data["name"]), digest(code), int(time.time()) + 48 * 3600))
+        return {"code": code, "device_id": device}, 201
+
+    @app.post("/api/admin/revoke")
+    def revoke():
+        device = checked(obj("device_id")["device_id"], UUID)
+        with database(True) as db:
+            if not db.execute("UPDATE devices SET active=0 WHERE device_id=?", (device,)).rowcount:
+                abort(404, "No se encontró el dispositivo.")
+        return {"ok": True}
+
+    @app.get("/api/admin/model/<group>")
+    def download(group):
+        with database() as db:
+            row = db.execute("SELECT model,version FROM teams WHERE group_id=?", (checked(group, UUID),)).fetchone()
+            if not row or row["model"] is None:
+                abort(404, "Aún no hay ajuste.")
+            return Response(row["model"], mimetype="application/octet-stream",
+                            headers={"Content-Disposition": f'attachment; filename="campo-{group}-v{row["version"]}.npz"'})
+
+    def authenticate(db, linking=False):
+        hashed = token_hash()
+        installation = request.headers.get("X-Campo-Install", "")
+        row = db.execute("SELECT * FROM devices WHERE digest=? AND active=1", (hashed,)).fetchone()
+        if not row or not UUID.fullmatch(installation):
+            abort(401, "Código o teléfono no autorizado.")
+        if row["installation"] is None:
+            if not linking or row["expires"] <= time.time():
+                abort(403, "Pide un código nuevo.")
+            db.execute("UPDATE devices SET installation=? WHERE device_id=?", (installation, row["device_id"]))
+        elif row["installation"] != installation:
+            abort(403, "Ese código ya está vinculado.")
+        db.execute("UPDATE devices SET last_seen=? WHERE device_id=?", (int(time.time()), row["device_id"]))
+        return row["device_id"], row["group_id"]
+
+    @app.post("/api/link")
+    def link():
+        with database(True) as db:
+            device, group = authenticate(db, True)
+            obj()
+            salt = db.execute("SELECT salt FROM teams WHERE group_id=?", (group,)).fetchone()[0]
+        return {"device_id": device, "group_id": group, "salt": salt}
+
+    @app.post("/api/events")
+    def ingest():
+        # ACK solo después del COMMIT de la medición, informe y candidato. Si la
+        # respuesta se pierde, el mismo UUID y revisión no cuentan dos veces.
+        with database(True) as db:
+            device, group = authenticate(db)
+            uid, rev, payload = event()
+            old = db.execute("SELECT revision,animal,date,kg,girth,v1,v2 FROM events "
+                             "WHERE device_id=? AND uuid=?", (device, uid)).fetchone()
+            if old and rev == old["revision"] and old[1:] != payload:
+                abort(409, "Revisión en conflicto.")
+            if old and rev > old["revision"] and old["animal"] is None and payload[0] is not None:
+                abort(409, "Registro retirado.")
+            if not old or rev > old["revision"]:
+                version = db.execute("SELECT version+1 FROM teams WHERE group_id=?", (group,)).fetchone()[0]
+                db.execute("INSERT OR REPLACE INTO events VALUES(?,?,?,?,?,?,?,?,?,?)",
+                           (device, uid, rev, version, *payload))
+                rows = db.execute("""
+                    SELECT animal,date,kg,girth,v1,v2 FROM events JOIN devices USING(device_id)
+                    WHERE group_id=? AND kg IS NOT NULL ORDER BY date DESC, sequence DESC""", (group,))
+                with closing(rows):
+                    report, model = fit(rows)
+                db.execute("UPDATE teams SET report=?,model=?,version=?,updated=? WHERE group_id=?",
+                           (json.dumps(report, allow_nan=False), model, version, int(time.time()), group))
+        return {"uuid": uid, "revision": rev}
+
+
+    return app
+
+if __name__ == "__main__":
+    from waitress import serve
+
+    os.umask(0o077)
+    mount = Path(os.environ["RAILWAY_VOLUME_MOUNT_PATH"])
+    if not mount.is_dir() or not mount.is_absolute():
+        raise RuntimeError("Falta el volumen de Equipo.")
+    directory = mount / "campo"
+    directory.mkdir(mode=0o700, exist_ok=True)
+    if os.geteuid() == 0:
+        # El volumen nuevo pertenece a root. El servidor escucha sin privilegios.
+        os.chown(directory, 10001, 10001)
+        os.setgroups([])
+        os.setgid(10001)
+        os.setuid(10001)
+    serve(create_app(directory / "campo.sqlite", os.environ["CAMPO_ADMIN_SHA256"]),
+          host="0.0.0.0", port=int(os.getenv("PORT", "8080")), threads=4,
+          max_request_body_size=MAX_BYTES, expose_tracebacks=False)
