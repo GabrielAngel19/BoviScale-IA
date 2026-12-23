@@ -47,7 +47,7 @@ public final class Smoke extends Instrumentation {
             } finally {
                 removeTestFiles(root);
             }
-            result.putString("stream", "OK · ONNX, 6 JPEG, SQLite, ajuste, recarga y ZIP");
+            result.putString("stream", "OK · ONNX, 6 JPEG, SQLite, ajuste, recarga, ZIP, migración y cola de equipo");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
             result.putString("stream", "ERROR · " + Log.getStackTraceString(failure));
@@ -113,6 +113,7 @@ public final class Smoke extends Instrumentation {
             store.export(ranch, bytes);
             verifyZip(bytes.toByteArray(), ranch);
         }
+        TeamChecks.run(new Isolated(app, Files.createTempDirectory(root.toPath(), "team-test-").toFile()), root);
     }
 
     private static boolean validWeight(double kg) {

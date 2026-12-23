@@ -3,6 +3,7 @@ package mx.boviscale.campo;
 import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
+import android.database.sqlite.SQLiteConstraintException;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
@@ -19,10 +20,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-/** Historial privado. La única salida de datos es el ZIP solicitado por el usuario. */
+/** Historial privado y cola de pesajes para los ranchos vinculados explícitamente. */
 public final class FieldStore extends SQLiteOpenHelper {
     private static final String ORDER = "captured_on DESC, id DESC";
     private static final String HEADER =
@@ -32,8 +34,12 @@ public final class FieldStore extends SQLiteOpenHelper {
     private final File photos;
 
     public FieldStore(Context context) {
-        super(context.getApplicationContext(), "field.db", null, 1);
+        super(context.getApplicationContext(), "field.db", null, 2);
         photos = new File(context.getFilesDir(), "field-photos");
+    }
+
+    @Override public void onConfigure(SQLiteDatabase db) {
+        db.setForeignKeyConstraintsEnabled(true);
     }
 
     @Override public void onCreate(SQLiteDatabase db) {
@@ -43,10 +49,178 @@ public final class FieldStore extends SQLiteOpenHelper {
                 + "girth REAL CHECK (girth BETWEEN 70 AND 300), estimated REAL NOT NULL,"
                 + "model TEXT NOT NULL, vector1 BLOB NOT NULL, vector2 BLOB)");
         db.execSQL("CREATE INDEX by_ranch ON captures(ranch_key, captured_on DESC, id DESC)");
+        createTeamTables(db);
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        throw new IllegalStateException("Falta la migración del historial local.");
+        if (oldVersion != 1 || newVersion != 2) {
+            throw new IllegalStateException("Falta la migración del historial local.");
+        }
+        // Ninguna captura anterior adquiere vínculo, ni al corregir un peso después.
+        createTeamTables(db);
+    }
+
+    private static void createTeamTables(SQLiteDatabase db) {
+        // El identificador local nunca se reutiliza. Una respuesta tardía de un vínculo
+        // anterior no tiene efecto aunque se vuelva a vincular al mismo dispositivo.
+        db.execSQL("CREATE TABLE teams (id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                + "ranch TEXT NOT NULL,ranch_key TEXT NOT NULL UNIQUE,origin TEXT NOT NULL,"
+                + "secret BLOB NOT NULL,group_id TEXT NOT NULL,device_id TEXT NOT NULL,"
+                + "paused INTEGER NOT NULL DEFAULT 0,last_ok INTEGER NOT NULL DEFAULT 0,"
+                + "error TEXT NOT NULL DEFAULT '',UNIQUE(origin,device_id))");
+        // Una fila por captura asociada. Revisión 0 espera báscula. Las revisiones
+        // intermedias sin enviar se sustituyen por la última. No se duplican vectores.
+        // capture_id sobrevive al borrado local para confirmar la baja remota.
+        db.execSQL("CREATE TABLE team_queue (capture_id INTEGER PRIMARY KEY,"
+                + "team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,"
+                + "uuid TEXT NOT NULL UNIQUE,revision INTEGER NOT NULL,pending INTEGER NOT NULL,"
+                + "removed INTEGER NOT NULL DEFAULT 0)");
+        db.execSQL("CREATE INDEX due_team ON team_queue(team_id,pending,capture_id)");
+        // Los triggers comparten la transacción del cambio. Durante una pausa, solo
+        // se conservan correcciones y bajas de registros previamente vinculados.
+        db.execSQL("CREATE TRIGGER team_weight AFTER UPDATE OF kg ON captures "
+                + "WHEN NEW.kg IS NOT NULL AND NEW.kg IS NOT OLD.kg BEGIN "
+                + "UPDATE team_queue SET revision=revision+1,pending=1 WHERE capture_id=NEW.id; END");
+        db.execSQL("CREATE TRIGGER team_delete AFTER DELETE ON captures BEGIN "
+                + "DELETE FROM team_queue WHERE capture_id=OLD.id AND revision=0; "
+                + "UPDATE team_queue SET revision=revision+1,pending=1,removed=1 "
+                + "WHERE capture_id=OLD.id; END");
+    }
+
+    public static final class Team {
+        private final long id;
+        public final String ranch, origin, groupId, deviceId, error;
+        public final byte[] secret;
+        public final boolean paused;
+        public final int pending;
+        public final long lastSuccess;
+
+        private Team(Cursor c) {
+            id = c.getLong(0);
+            ranch = c.getString(1);
+            origin = c.getString(2);
+            secret = c.getBlob(3);
+            groupId = c.getString(4);
+            deviceId = c.getString(5);
+            paused = c.getInt(6) != 0;
+            lastSuccess = c.getLong(7);
+            error = c.getString(8);
+            pending = c.getInt(9);
+        }
+    }
+
+    public static final class Event {
+        public final String uuid, op, tag, date;
+        public final int revision;
+        public final double kg, girth;
+        public final byte[] vector1, vector2;
+
+        private Event(Cursor c) {
+            uuid = c.getString(0);
+            revision = c.getInt(1);
+            boolean removed = c.getInt(2) != 0;
+            op = removed ? "delete" : "upsert";
+            tag = removed ? null : c.getString(3);
+            date = removed ? null : c.getString(4);
+            kg = removed ? 0 : c.getDouble(5);
+            girth = removed || c.isNull(6) ? 0 : c.getDouble(6);
+            vector1 = removed ? null : c.getBlob(7);
+            vector2 = removed || c.isNull(8) ? null : c.getBlob(8);
+        }
+    }
+
+    /** secret es el contenido ya cifrado para este vínculo por Android Keystore. */
+    public synchronized void linkTeam(String ranch, String origin, byte[] secret,
+                                      String groupId, String deviceId) {
+        if (key(ranch).isEmpty() || origin == null || !origin.startsWith("https://")
+                || secret == null || secret.length == 0 || key(groupId).isEmpty() || key(deviceId).isEmpty()) {
+            throw new IllegalArgumentException("Faltan datos de vinculación.");
+        }
+        try {
+            getWritableDatabase().execSQL("INSERT INTO teams "
+                            + "(ranch,ranch_key,origin,secret,group_id,device_id) VALUES (?,?,?,?,?,?)",
+                    new Object[]{ranch.trim(), key(ranch), origin, secret, groupId, deviceId});
+        } catch (SQLiteConstraintException alreadyLinked) {
+            throw new IllegalArgumentException("El rancho o el dispositivo ya está vinculado.");
+        }
+    }
+
+    public synchronized void pauseTeam(String ranch, boolean paused) {
+        ContentValues values = new ContentValues();
+        values.put("paused", paused ? 1 : 0);
+        if (getWritableDatabase().update("teams", values, "ranch_key=?", new String[]{key(ranch)}) != 1) {
+            throw new IllegalArgumentException("Este rancho no está vinculado.");
+        }
+    }
+
+    /** La cascada elimina la cola y deja intactas las capturas locales. */
+    public synchronized void unlinkTeam(String ranch) {
+        getWritableDatabase().delete("teams", "ranch_key=?", new String[]{key(ranch)});
+    }
+
+    private static final String TEAM_STATUS = "SELECT id,ranch,origin,secret,group_id,device_id,"
+            + "paused,last_ok,error,(SELECT COUNT(*) FROM team_queue WHERE team_id=teams.id AND pending=1) "
+            + "FROM teams ";
+
+    public synchronized Team team(String ranch) {
+        try (Cursor c = getReadableDatabase().rawQuery(TEAM_STATUS + "WHERE ranch_key=?", new String[]{key(ranch)})) {
+            return c.moveToFirst() ? new Team(c) : null;
+        }
+    }
+
+    public synchronized List<Team> activeTeams() {
+        List<Team> teams = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery(TEAM_STATUS + "WHERE paused=0 ORDER BY id", null)) {
+            while (c.moveToNext()) teams.add(new Team(c));
+        }
+        return teams;
+    }
+
+    public synchronized boolean isActive(Team team) {
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT 1 FROM teams WHERE id=? AND paused=0",
+                new String[]{Long.toString(team.id)})) {
+            return c.moveToFirst();
+        }
+    }
+
+    /** Tomar un evento no lo consume. Solo la confirmación de esa revisión lo retira. */
+    public synchronized Event nextEvent(Team team) {
+        String sql = "SELECT q.uuid,q.revision,q.removed,c.tag,c.captured_on,c.kg,c.girth,c.vector1,c.vector2 "
+                + "FROM team_queue q JOIN teams t ON q.team_id=t.id "
+                + "LEFT JOIN captures c ON c.id=q.capture_id AND c.ranch_key=t.ranch_key "
+                + "WHERE q.team_id=? AND t.paused=0 AND q.pending=1 AND (q.removed=1 OR c.kg IS NOT NULL) "
+                + "ORDER BY q.capture_id LIMIT 1";
+        try (Cursor c = getReadableDatabase().rawQuery(sql, new String[]{Long.toString(team.id)})) {
+            return c.moveToFirst() ? new Event(c) : null;
+        }
+    }
+
+    public synchronized boolean acknowledge(Team team, Event event) {
+        SQLiteDatabase db = getWritableDatabase();
+        String where = "team_id=? AND uuid=? AND revision=? AND pending=1";
+        String[] args = {Long.toString(team.id), event.uuid, Integer.toString(event.revision)};
+        db.beginTransaction();
+        try {
+            ContentValues values = new ContentValues();
+            values.put("pending", 0);
+            int changed = "delete".equals(event.op) ? db.delete("team_queue", where, args)
+                    : db.update("team_queue", values, where, args);
+            if (changed == 1) {
+                db.execSQL("UPDATE teams SET last_ok=?,error='' WHERE id=?",
+                        new Object[]{System.currentTimeMillis(), team.id});
+            }
+            db.setTransactionSuccessful();
+            return changed == 1;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    /** Solo mensajes genéricos locales, nunca el cuerpo HTTP ni los datos del envío. */
+    public synchronized void syncError(Team team, String error) {
+        ContentValues values = new ContentValues();
+        values.put("error", error == null ? "" : error);
+        getWritableDatabase().update("teams", values, "id=? AND paused=0", new String[]{Long.toString(team.id)});
     }
 
     private static String key(String value) {
@@ -126,6 +300,10 @@ public final class FieldStore extends SQLiteOpenHelper {
         try {
             try {
                 id = db.insertOrThrow("captures", null, row);
+                int ready = weightKg == 0 ? 0 : 1;
+                db.execSQL("INSERT INTO team_queue (capture_id,team_id,uuid,revision,pending) "
+                                + "SELECT ?,id,?,?,? FROM teams WHERE ranch_key=? AND paused=0",
+                        new Object[]{id, UUID.randomUUID().toString(), ready, ready, key(ranch)});
                 copyPhoto(jpeg1, photo(photos, id, 1));
                 if (jpeg2 != null) copyPhoto(jpeg2, photo(photos, id, 2));
                 db.setTransactionSuccessful();
@@ -228,7 +406,7 @@ public final class FieldStore extends SQLiteOpenHelper {
         zip.closeEntry();
     }
 
-    /** Exporta el historial completo del rancho. Los vectores de entrenamiento se quedan en el móvil. */
+    /** Exporta el historial del rancho sin incluir vectores, vínculos ni credenciales. */
     public synchronized void export(String ranch, OutputStream stream) throws IOException {
         List<Entry> records = entries(ranch);
         if (records.isEmpty()) throw new IOException("Este rancho aún no tiene capturas.");

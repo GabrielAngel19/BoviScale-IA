@@ -10,3 +10,11 @@
 model/**
 !model/encoder.onnx
 !model/regressor.npz
+!equipo/
+equipo/**
+!equipo/service.py
+!equipo/training.py
+!equipo/panel.html
+!equipo/panel.css
+!equipo/panel.js
+!equipo/Dockerfile

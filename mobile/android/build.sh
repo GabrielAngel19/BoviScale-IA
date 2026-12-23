@@ -55,7 +55,10 @@ apks=("$module"/build/outputs/apk/release/*-unsigned.apk)
 cp "${apks[0]}" "$work/aligned.apk"
 "$tools/zipalign" -c 4 "$work/aligned.apk"
 "$tools/aapt2" dump permissions "$work/aligned.apk" > "$work/permissions"
-if grep -Eq 'android.permission.(INTERNET|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_IMAGES)' "$work/permissions"; then
+for perm in INTERNET ACCESS_NETWORK_STATE RECEIVE_BOOT_COMPLETED; do
+    grep -Fq "android.permission.$perm" "$work/permissions" || { echo "Falta $perm"; exit 1; }
+done
+if grep -Eq 'android.permission.(READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_IMAGES|MANAGE_EXTERNAL_STORAGE)' "$work/permissions"; then
     echo "Revisa los permisos del APK antes de distribuir." >&2
     exit 1
 fi

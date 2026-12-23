@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'">
+  <title>Equipo · BoviScale Campo</title>
+  <link rel="stylesheet" href="/panel.css">
+  <script src="/panel.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="wrap row">
+      <div class="brand">
+        <svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true">
+          <path fill="#124737" d="M14,0H50Q64,0 64,14V50Q64,64 50,64H14Q0,64 0,50V14Q0,0 14,0"/>
+          <path fill="#E8B351" d="M23,20Q14,19 13,9Q9,18 18,23ZM41,20Q50,19 51,9Q55,18 46,23Z"/>
+          <path fill="#F5F6E9" d="M20,22Q22,16 32,16Q42,16 44,22Q51,19 56,23Q54,32 45,31L42,45Q40,52 32,52Q24,52 22,45L19,31Q10,32 8,23Q13,19 20,22Z"/>
+          <path fill="#124737" d="M23,29a2.3,2.3 0,1 0,4.6 0a2.3,2.3 0,1 0,-4.6 0 M36.4,29a2.3,2.3 0,1 0,4.6 0a2.3,2.3 0,1 0,-4.6 0 M23,43Q23,37 32,37Q41,37 41,43Q41,49 32,49Q23,49 23,43Z"/>
+          <path fill="#F5F6E9" d="M27,43a1.5,1.5 0,1 0,3 0a1.5,1.5 0,1 0,-3 0 M34,43a1.5,1.5 0,1 0,3 0a1.5,1.5 0,1 0,-3 0"/>
+        </svg>
+        <span>BoviScale <b>Campo</b></span>
+      </div>
+      <div class="actions" id="session" hidden>
+        <button id="refresh" class="soft">Actualizar</button>
+        <button id="logout" class="plain">Cerrar sesión</button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <noscript>Activa JavaScript para administrar los teléfonos.</noscript>
+    <p id="error" role="alert" hidden></p>
+    <section id="access" class="card">
+      <div class="intro">
+        <p class="label">Piloto privado</p>
+        <h1>Tu equipo en campo</h1>
+        <p>Cada teléfono registra pesajes sin conexión. Cuando vuelve internet, los datos llegan al modelo de su rancho.</p>
+        <svg viewBox="0 0 440 154" aria-hidden="true">
+          <circle cx="332" cy="53" r="42" fill="#ffd37d"/>
+          <path fill="#96bf8c" d="M0 81Q95 13 255 87Q371 42 440 63V154H0Z"/>
+          <path fill="#417e5e" d="M0 76Q87 45 231 104Q305 145 440 89V154H0Z"/>
+          <path fill="#f9edcc" d="M113 86V56L124 42L145 30L166 42L177 56V86Z"/>
+          <path fill="#124737" d="M107 56L120 38L145 25L170 38L183 56L178 59L166 43L145 32L124 43L112 59ZM132 88V60H158V88ZM140 53V43H150V53ZM63 79L72 64H66L75 51H70L81 30L92 51H87L96 64H90L99 79H84V92H78V79Z"/>
+          <path fill="#205b43" d="M0 94Q123 74 229 108T440 137V154H0Z"/>
+          <path fill="#103e30" d="M0 135Q124 156 256 106T440 78V154H0Z"/>
+        </svg>
+      </div>
+      <form id="login" autocomplete="off">
+        <h2>Acceso de administración</h2>
+        <p>Gestiona teléfonos y revisa los ajustes de cada rancho.</p>
+        <label for="key">Clave privada</label>
+        <input id="key" type="password" autocomplete="off" required maxlength="512" spellcheck="false">
+        <button>Entrar al panel</button>
+        <small>La clave solo se usa en esta sesión. El personal de campo recibe un código distinto por teléfono.</small>
+      </form>
+    </section>
+    <section id="workspace" hidden>
+      <div class="row heading">
+        <h1>Equipo y entrenamiento</h1>
+        <button id="add-team" class="soft">+ Crear rancho</button>
+      </div>
+      <div class="card" id="welcome" hidden>
+        <h2>Empieza con un rancho</h2>
+        <p>Crea un alias para el rancho y genera un código por teléfono. Cada rancho tendrá su propio ajuste.</p>
+      </div>
+      <div id="dashboard" hidden>
+        <div class="overview">
+          <div class="row">
+            <div>
+              <label class="label" for="team">Rancho</label>
+              <select id="team"></select>
+            </div>
+            <small id="updated"></small>
+          </div>
+          <dl>
+            <div><dt>Pesajes recibidos</dt><dd id="records"></dd></div>
+            <div><dt>Bovinos distintos</dt><dd id="animals"></dd></div>
+            <div><dt>Con perímetro</dt><dd id="girth"></dd></div>
+            <div><dt>Accesos activados</dt><dd id="linked"></dd></div>
+          </dl>
+        </div>
+        <div class="columns">
+          <section class="card">
+            <div class="row"><h2>Ajuste del rancho</h2><span id="version" class="badge"></span></div>
+            <p id="progress"></p>
+            <div id="results"></div>
+            <p id="duplicates"></p>
+            <details>
+              <summary>Cómo interpretar los resultados</summary>
+              <p>Se usa el último pesaje por bovino, hasta 200 animales. Se excluyen las capturas con vistas repetidas. Cada turno de validación deja fuera a un animal completo.</p>
+              <p>Un acierto queda a ±10 % del peso de báscula. La meta es 90 % de aciertos. El error absoluto medio indica cuántos kilos se desvía la estimación en promedio.</p>
+              <p>Compara cada ajuste con su base en los mismos animales. La cinta solo usa los que tienen perímetro. Estos resultados no garantizan el mismo acierto en otros ranchos.</p>
+            </details>
+            <div id="candidate" hidden>
+              <button id="download">Descargar ajuste .npz</button>
+              <small>Archivo privado con datos derivados del rancho. El ajuste es experimental y no sustituye el modelo de la app.</small>
+            </div>
+          </section>
+          <section class="card">
+            <div class="row"><h2>Teléfonos</h2><button id="add-device" class="soft">+ Agregar</button></div>
+            <p>Usa un código por teléfono y rancho. Si un teléfono deja de colaborar, revoca su acceso aquí.</p>
+            <a href="https://raw.githubusercontent.com/GabrielAngel19/BoviScale-IA/41beb2ef389b46f9e6dff1cd8db55087f450c4aa/mobile/downloads/BoviScale-Campo.apk" target="_blank" rel="noopener noreferrer">Descargar APK para Android ↗</a>
+            <ul id="devices"></ul>
+          </section>
+        </div>
+      </div>
+      <footer>Cada pesaje autorizado incluye fecha, peso de báscula, perímetro si se anotó, un identificador del bovino y datos numéricos de sus fotos. Las fotos originales, los aretes y las pruebas privadas se quedan en el teléfono.</footer>
+      <span id="status" role="status"></span>
+    </section>
+  </main>
+  <dialog id="create" aria-labelledby="title">
+    <h2 id="title"></h2>
+    <p id="context"></p>
+    <form id="register" autocomplete="off">
+      <label for="alias" id="alias-label"></label>
+      <input id="alias" required maxlength="40" autocomplete="off" spellcheck="false">
+      <small>Evita nombres personales, teléfonos y direcciones.</small>
+      <p id="form-error" role="alert" hidden></p>
+      <div class="actions">
+        <button id="cancel" type="button" class="soft">Cancelar</button>
+        <button id="confirm"></button>
+      </div>
+    </form>
+    <div id="invitation" hidden>
+      <p>Envía el código por un canal privado. Con internet, abre el rancho en BoviScale Campo, entra en <strong>Equipo</strong>, pega el código y pulsa <strong>Vincular este rancho</strong>.</p>
+      <label for="code">Código de un solo uso</label>
+      <textarea id="code" rows="4" readonly autocomplete="off" spellcheck="false"></textarea>
+      <small>Caduca si no se activa en 48 horas. Al cerrar esta ventana ya no podrás verlo.</small>
+      <p id="copied" role="status"></p>
+      <div class="actions">
+        <button id="close" class="soft">Cerrar</button>
+        <button id="copy">Copiar código</button>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>

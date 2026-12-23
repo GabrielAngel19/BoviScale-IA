@@ -1,10 +1,22 @@
 # BoviScale Campo para Android
 
-**Versión 0.2.0 · Piloto de pruebas · Android 8.0 o superior (API 26)**
+**Versión 0.3.0 · Piloto de pruebas · Android 8.0 o superior (API 26)**
 
 Registra bovinos, estima el peso y entrena un ajuste propio para cada rancho desde el teléfono. Una vez instalada, la aplicación trabaja sin conexión y sin una PC. Usa una báscula para comprobar las estimaciones. La meta del piloto es que al menos 90 de cada 100 animales tengan un error de hasta ±10 %.
 
-[Descargar APK para teléfonos ARM · 35.2 MB](downloads/BoviScale-Campo.apk?raw=true) · [Consultar SHA-256](downloads/SHA256SUMS) · [Resultados de las versiones de escritorio](../docs/resultados/README.md)
+[Descargar APK para teléfonos ARM · 34,2 MB](https://raw.githubusercontent.com/GabrielAngel19/BoviScale-IA/41beb2ef389b46f9e6dff1cd8db55087f450c4aa/mobile/downloads/BoviScale-Campo.apk) · [Consultar SHA-256](downloads/SHA256SUMS) · [Resultados de las versiones de escritorio](../docs/resultados/README.md)
+
+## Preparar los teléfonos del equipo
+
+1. Actualiza la app sobre la versión anterior. Conserva una copia privada del historial antes de cambiar de dispositivo. No desinstales la app para actualizar.
+2. El administrador crea un grupo por rancho en el [panel de Equipo](https://boviscale-equipo-production.up.railway.app/). En **Teléfonos → Agregar** crea un código por teléfono y rancho. Envía cada código por un canal privado.
+3. Con internet, abre el rancho correcto, pulsa **Equipo**, pega el código y toca **Vincular este rancho**. Verifica con el administrador que aparece como activado. Si vas a trabajar en varios ranchos, repite este paso en cada uno.
+4. Ya puedes trabajar sin señal. Registra fotos, el mismo arete en todos los teléfonos y el peso de báscula del día. Si hace falta, completa el peso durante ese día en **Historial**. El contador en **Equipo** solo incluye registros listos para enviar y bajas.
+5. Al recuperar señal, Android programa el envío por WiFi o datos móviles. Revisa **Equipo → Última confirmación** y los pendientes. Si la app estaba detenida a la fuerza, ábrela de nuevo. **Solicitar envío** pide un intento a Android, que puede retrasarlo por batería o red.
+
+Solo las capturas nuevas hechas con un vínculo activo se comparten. El servidor recibe la fecha, el peso real, el perímetro opcional, un identificador derivado del arete y los vectores de las fotos. El nombre local del rancho, las fotos originales y los aretes en texto permanecen en el teléfono. Los vectores también son información privada. Las capturas anteriores, las de otros ranchos y las creadas en pausa quedan fuera de los envíos. Consulta la [guía del administrador](../equipo/README.md) antes de desvincular.
+
+[Vista de Equipo en Android 8](screenshots/Equipo.png) · [Comprobar la suma del instalador](downloads/SHA256SUMS)
 
 ## Vista de la aplicación
 
@@ -16,7 +28,7 @@ Capturas de la versión universal 0.2.0 en un emulador x86_64 de Android 8.0 con
 
 ## Instalación
 
-El APK publicado pesa 35,183,087 bytes y admite teléfonos Android ARM de 64 y 32 bits (`arm64-v8a` y `armeabi-v7a`). Para un emulador x86 o x86_64, sigue las [instrucciones de compilación](#compilar-el-apk) de la versión universal.
+El APK publicado pesa 34 245 103 bytes y admite teléfonos Android ARM de 64 y 32 bits (`arm64-v8a` y `armeabi-v7a`). Para un emulador x86 o x86_64, sigue las [instrucciones de compilación](#compilar-el-apk) de la versión universal.
 
 1. Desde Android, abre el enlace del APK. Si GitHub muestra la ficha del archivo, pulsa **Download raw file**.
 2. Abre `BoviScale-Campo.apk` desde Descargas. Si Android solicita autorización, permite la instalación desde la aplicación que abrió el archivo y retira ese permiso al terminar.
@@ -117,7 +129,7 @@ Usa el Gradle Wrapper del proyecto o define `export GRADLE_BIN=/ruta/a/gradle-8.
 
 Cada variante guarda su propio `SHA256SUMS` junto al APK. La compilación universal conserva el instalador para teléfonos en `mobile/downloads/`.
 
-El script comprueba los recursos empaquetados, el alineamiento y la firma. Detiene la compilación si detecta permisos de internet o acceso general a fotos y almacenamiento externo. Para verificar los archivos desde `mobile/`, ejecuta lo siguiente.
+El script comprueba los recursos empaquetados, el alineamiento y la firma. Comprueba los permisos de internet, estado de red y reanudación de tareas tras reiniciar. Rechaza acceso general a fotos y almacenamiento externo. Los envíos de Equipo usan únicamente HTTPS y requieren vinculación explícita. Para verificar los archivos desde `mobile/`, ejecuta lo siguiente.
 
 ```sh
 (cd downloads && sha256sum --check SHA256SUMS)
@@ -149,4 +161,4 @@ adb install -r ../data/android/android-test.apk
 adb shell am instrument -w -r mx.boviscale.campo.test/.Smoke
 ```
 
-La prueba usa seis JPEG sintéticos, una base aislada y archivos temporales. Comprueba la inferencia ONNX, el entrenamiento con cinco referencias, la predicción sobre la sexta, la recarga del modelo y el contenido del ZIP. El APK de instrumentación es solo para pruebas y queda fuera de Git.
+La prueba usa seis JPEG sintéticos, una base aislada y archivos temporales. Comprueba la inferencia ONNX, el entrenamiento con cinco referencias, la predicción sobre la sexta, la recarga del modelo, el contenido del ZIP, la migración de la base anterior, la cola con dos conexiones, las correcciones, bajas, pausas y el aislamiento de ranchos. El APK de instrumentación es solo para pruebas y queda fuera de Git.

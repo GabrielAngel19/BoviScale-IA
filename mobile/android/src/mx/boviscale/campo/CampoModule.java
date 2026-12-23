@@ -52,7 +52,10 @@ public final class CampoModule extends ReactContextBaseJavaModule {
         store = new FieldStore(context);
         prefs = context.getSharedPreferences("campo", Context.MODE_PRIVATE);
         app.addActivityEventListener(listener);
-        worker.execute(() -> Photos.purge(app));
+        worker.execute(() -> {
+            Photos.purge(app);
+            TeamJob.schedule(app, store, false);
+        });
     }
 
     @Override public String getName() { return "Campo"; }
@@ -182,6 +185,47 @@ public final class CampoModule extends ReactContextBaseJavaModule {
         return item;
     }
 
+    @ReactMethod public void teamStatus(String ranch, Promise promise) {
+        submit(promise, () -> {
+            FieldStore.Team team = store.team(active(ranch));
+            WritableMap status = Arguments.createMap();
+            status.putBoolean("linked", team != null);
+            if (team != null) {
+                status.putBoolean("paused", team.paused);
+                status.putInt("pending", team.pending);
+                status.putDouble("lastSuccess", team.lastSuccess);
+                status.putString("error", team.error);
+                status.putString("group", team.groupId.substring(0, 8));
+            }
+            return status;
+        });
+    }
+
+    @ReactMethod public void linkTeam(String ranch, String code, Promise promise) {
+        submit(promise, () -> {
+            TeamSync.link(app, store, active(ranch), code);
+            TeamJob.schedule(app, store, false);
+            return null;
+        });
+    }
+
+    @ReactMethod public void manageTeam(String ranch, String action, Promise promise) {
+        submit(promise, () -> {
+            String name = active(ranch);
+            switch (action) {
+                case "pause": store.pauseTeam(name, true); break;
+                case "resume": store.pauseTeam(name, false); break;
+                case "unlink": store.unlinkTeam(name); break;
+                case "send": break;
+                default: throw new IllegalArgumentException("Acción no disponible.");
+            }
+            if (!TeamJob.schedule(app, store, action.equals("send")) && action.equals("send")) {
+                throw new IOException("Android no pudo programar el envío. Conservamos tus pendientes.");
+            }
+            return null;
+        });
+    }
+
     @ReactMethod public void state(String ranch, Promise promise) {
         submit(promise, () -> {
             String selected = current();
@@ -265,6 +309,7 @@ public final class CampoModule extends ReactContextBaseJavaModule {
             double estimate = trained ? local.predict(a, b, girth)
                     : girth > 0 ? Trainer.tapeBaseline(girth) : vision.predict(a, b);
             store.add(name, animal, LocalDate.now().toString(), kg, girth, estimate, label, first, second, a, b);
+            TeamJob.schedule(app, store, false);
             clearDraft();
             WritableMap result = Arguments.createMap();
             result.putDouble("estimated", estimate);
@@ -299,6 +344,7 @@ public final class CampoModule extends ReactContextBaseJavaModule {
     @ReactMethod public void weigh(double id, double kg, Promise promise) {
         submit(promise, () -> {
             store.weigh(ownedId(active(null), id), kg);
+            TeamJob.schedule(app, store, false);
             return null;
         });
     }
@@ -309,6 +355,7 @@ public final class CampoModule extends ReactContextBaseJavaModule {
             long owned = ownedId(name, id);
             Files.deleteIfExists(modelFile(name).toPath());
             store.remove(owned);
+            TeamJob.schedule(app, store, false);
             return null;
         });
     }

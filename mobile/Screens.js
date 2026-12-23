@@ -23,7 +23,7 @@ export function RanchForm({select, first = false}) {
     </View>
     {first && <View style={s.row}>
       <Icon name="lock" size={17} color={muted}/>
-      <Text style={[s.hint,{flex:1}]}>Funciona sin internet. Los datos se guardan en este teléfono.</Text>
+      <Text style={[s.hint,{flex:1}]}>Funciona sin internet. Tú eliges si vinculas un equipo para compartir pesajes nuevos.</Text>
     </View>}
   </>;
 }
