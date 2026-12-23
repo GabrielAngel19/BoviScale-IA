@@ -5,11 +5,12 @@ import {
 } from 'react-native';
 import {Button, Icon, Input, green, ink, muted, s} from './Controls';
 import {History, RanchForm, Register, Training} from './Screens';
+import {Team} from './Team';
 import {capture, weight} from './field.cjs';
 
 const {Campo} = NativeModules;
 const blank = {tag:'', kg:'', girth:''};
-const tabs = [['Registro','camera'], ['Entrenar','cpu'], ['Historial','clock']];
+const tabs = [['Registro','camera'], ['Entrenar','cpu'], ['Historial','clock'], ['Equipo','users']];
 
 function confirm(title, message, action, accept) {
   Alert.alert(title, message, [
@@ -93,7 +94,7 @@ export default function App() {
     return ['Peso guardado','Entrena de nuevo para incorporar este peso.'];
   });
   const remove = entry => confirm('¿Eliminar registro de '+entry.tag+'?',
-    'Se borrarán esta captura, sus fotos y el ajuste del rancho. No se puede deshacer.', 'Eliminar',
+    'Se borrarán la captura, sus fotos y el ajuste local. Si la captura está vinculada, se solicitará su baja en el siguiente envío. No se puede deshacer.', 'Eliminar',
     () => run('Eliminando…', async () => {await Campo.remove(ranch,entry.id);}));
   const exportZip = () => confirm('Exportar datos de '+ranch,
     'El ZIP contiene fotos, aretes y pesajes. Elige una ubicación privada.', 'Continuar',
@@ -130,6 +131,7 @@ export default function App() {
         clear={i => run('Quitando foto…', async () => {await Campo.clearPhoto(i);})} save={save}/>}
       {!!ranch && tab === 1 && <Training count={data.count} model={data.model} modelError={data.modelError}
         train={train} reset={reset} register={() => show(0)}/>}
+      {!!ranch && tab === 3 && <Team key={ranch} ranch={ranch}/>}
       {!!ranch && tab === 2 && <History entries={data.entries} register={() => show(0)}
         weigh={weigh} remove={remove} exportZip={exportZip}/>}
     </ScrollView>

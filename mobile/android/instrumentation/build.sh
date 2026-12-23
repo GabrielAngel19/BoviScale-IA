@@ -36,7 +36,7 @@ boot="$platform/android.jar:$tools/core-lambda-stubs.jar"
 javac -encoding UTF-8 -source 8 -target 8 -proc:none -bootclasspath "$boot" \
     -classpath "$work/ort.jar" -d "$work/api" "$here"/../src/mx/boviscale/campo/{Trainer,FieldStore,Vision}.java
 javac -encoding UTF-8 -source 8 -target 8 -proc:none -bootclasspath "$boot" \
-    -classpath "$work/ort.jar:$work/api" -d "$work/classes" "$here/Smoke.java"
+    -classpath "$work/ort.jar:$work/api" -d "$work/classes" "$here/Smoke.java" "$here/TeamChecks.java"
 "$tools/d8" --release --min-api 26 --lib "$platform/android.jar" \
     --classpath "$work/api" --classpath "$work/ort.jar" --output "$work/dex" \
     "$work"/classes/mx/boviscale/campo/test/*.class

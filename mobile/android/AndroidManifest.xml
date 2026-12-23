@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <application android:name=".MainApplication" android:label="BoviScale Campo" android:icon="@drawable/launcher"
         android:theme="@style/Campo" android:allowBackup="false" android:fullBackupContent="false"
         android:dataExtractionRules="@xml/private_data"
         android:usesCleartextTraffic="false">
+        <service android:name=".TeamJob" android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <provider android:name=".CaptureProvider" android:authorities="mx.boviscale.campo.capture"
             android:exported="false" android:grantUriPermissions="true" />
         <activity android:name=".MainActivity" android:exported="true"
