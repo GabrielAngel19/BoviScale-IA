@@ -77,7 +77,7 @@
             <div><dt>Pesajes recibidos</dt><dd id="records"></dd></div>
             <div><dt>Bovinos distintos</dt><dd id="animals"></dd></div>
             <div><dt>Con perímetro</dt><dd id="girth"></dd></div>
-            <div><dt>Teléfonos vinculados</dt><dd id="linked"></dd></div>
+            <div><dt>Accesos activados</dt><dd id="linked"></dd></div>
           </dl>
         </div>
         <div class="columns">
@@ -99,13 +99,13 @@
           </section>
           <section class="card">
             <div class="row"><h2>Teléfonos</h2><button id="add-device" class="soft">+ Agregar</button></div>
-            <p>Un código por teléfono y rancho. Usa un alias distinto para identificar cada dispositivo.</p>
-            <a href="https://raw.githubusercontent.com/GabrielAngel19/BoviScale-IA/codex/equipo-sin-conexion/mobile/downloads/BoviScale-Campo.apk" target="_blank" rel="noopener noreferrer">Descargar APK para Android ↗</a>
+            <p>Usa un código por teléfono y rancho. Si un teléfono deja de colaborar, revoca su acceso aquí.</p>
+            <a href="https://raw.githubusercontent.com/GabrielAngel19/BoviScale-IA/41beb2ef389b46f9e6dff1cd8db55087f450c4aa/mobile/downloads/BoviScale-Campo.apk" target="_blank" rel="noopener noreferrer">Descargar APK para Android ↗</a>
             <ul id="devices"></ul>
           </section>
         </div>
       </div>
-      <footer>Solo se reciben pesajes reales y datos numéricos de las capturas autorizadas. Las fotos originales y las pruebas privadas se quedan en el teléfono.</footer>
+      <footer>Cada pesaje autorizado incluye fecha, peso de báscula, perímetro si se anotó, un identificador del bovino y datos numéricos de sus fotos. Las fotos originales, los aretes y las pruebas privadas se quedan en el teléfono.</footer>
       <span id="status" role="status"></span>
     </section>
   </main>
@@ -123,7 +123,7 @@
       </div>
     </form>
     <div id="invitation" hidden>
-      <p>Envía el código por un canal privado. En Android, abre el rancho en BoviScale Campo, entra en <strong>Equipo</strong> y pega el código.</p>
+      <p>Envía el código por un canal privado. Con internet, abre el rancho en BoviScale Campo, entra en <strong>Equipo</strong>, pega el código y pulsa <strong>Vincular este rancho</strong>.</p>
       <label for="code">Código de un solo uso</label>
       <textarea id="code" rows="4" readonly autocomplete="off" spellcheck="false"></textarea>
       <small>Caduca si no se activa en 48 horas. Al cerrar esta ventana ya no podrás verlo.</small>

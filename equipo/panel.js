@@ -123,7 +123,7 @@
 
   function deviceRow(device) {
     const item = node('li'), title = node('div', null, 'row'), info = node('div', null, 'row');
-    const state = !device.active ? 'Inactivo' : device.linked ? 'Vinculado' : 'Sin activar';
+    const state = !device.active ? 'Inactivo' : device.linked ? 'Activado' : 'Sin activar';
     const color = !device.active ? 'disabled' : device.linked ? '' : 'pending';
     title.append(node('h3', device.name), node('span', state, 'badge ' + color));
     const last = device.last_seen ? 'Última conexión · ' + date.format(device.last_seen * 1000) : 'Sin conexión registrada';

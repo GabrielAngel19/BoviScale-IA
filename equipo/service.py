@@ -278,6 +278,8 @@ if __name__ == "__main__":
     directory.mkdir(mode=0o700, exist_ok=True)
     if os.geteuid() == 0:
         # El volumen nuevo pertenece a root. El servidor escucha sin privilegios.
+        if mount == Path("/data") and os.path.ismount(mount) and not (mount.stat().st_mode & 0o001):
+            os.chown(mount, 10001, 10001)
         os.chown(directory, 10001, 10001)
         os.setgroups([])
         os.setgid(10001)
