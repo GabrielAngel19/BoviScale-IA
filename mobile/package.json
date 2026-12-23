@@ -1,0 +1,21 @@
+{
+  "name": "boviscale-campo",
+  "version": "0.2.0",
+  "private": true,
+  "scripts": {
+    "apk": "bash android/build.sh",
+    "bundle": "node bundle.cjs",
+    "test": "node --test test/*.test.cjs"
+  },
+  "engines": {"node": ">=20"},
+  "dependencies": {
+    "react": "19.0.0",
+    "react-native": "0.79.6",
+    "react-native-vector-icons": "10.3.0"
+  },
+  "devDependencies": {
+    "@react-native/babel-preset": "0.79.6",
+    "@react-native/metro-config": "0.79.6",
+    "metro": "0.82.5"
+  }
+}

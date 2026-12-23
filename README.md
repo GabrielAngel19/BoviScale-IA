@@ -1,6 +1,83 @@
 # BoviScale IA
 
-Modelo experimental de estimación del peso bovino. Esta versión, `field-bandas-v1`, utiliza MobileNetV2 en ONNX y un regresor Ridge. Recibe una o dos fotografías del mismo bovino y devuelve un peso en kg. Con dos fotos promedia las dos predicciones.
+Modelo experimental de estimación del peso bovino. Recibe una o dos fotografías del mismo bovino y devuelve un peso en kg. Con dos fotos promedia las dos predicciones. La versión predeterminada, `field-bandas-v1`, utiliza MobileNetV2 en ONNX y un regresor Ridge.
+
+## BoviScale Campo para Android
+
+[Descargar el APK para teléfonos Android ARM, versión 8 o superior](mobile/downloads/BoviScale-Campo.apk?raw=true) · [Guía de instalación y entrenamiento](mobile/README.md) · [Verificar SHA-256](mobile/downloads/SHA256SUMS)
+
+La app en React Native funciona sin conexión. Crea un rancho, guarda una o dos fotos por arete y registra el peso de báscula del mismo día. Con cinco bovinos distintos ya puedes entrenar el ajuste de ese rancho. En **Historial** puedes exportar las fotos y los pesajes a un ZIP.
+
+En el teléfono se usa el extractor visual de V1 y se entrena un regresor local. Con perímetro se utiliza un cálculo independiente basado en la cinta. V4 completo se prueba en la computadora. Las mediciones de campo siguen siendo necesarias para comprobar la meta del 90 % dentro de ±10 %.
+
+## Preparar los pesos de escritorio de V3 y V4
+
+Después de clonar el repositorio, ejecuta una vez desde la raíz con Python 3.9 o posterior.
+
+```sh
+python3 model/parts/restaurar.py
+python3 model/parts/restaurar.py --verificar
+```
+
+Los dos modelos comparten los mismos pesos DINOv2. Estos pesos y el regresor V4 se distribuyen en fragmentos con sumas SHA-256. El script los verifica antes de crear los tres archivos de uso local. Conserva los archivos existentes si hay diferencias. Se necesitan unos 273 MB libres y un sistema de archivos compatible con enlaces duros. En Windows sustituye `python3` por `py -3`. El APK, V1 y V2 se pueden usar directamente.
+
+## Probar field-bandas-v4 con fotos y cinta opcional
+
+V4 estima el peso a partir de una o dos fotos y permite añadir el perímetro torácico en centímetros. El piloto distingue la lectura de la cinta de las dimensiones estimadas por imagen. Con dos fotos, V4 alcanzó **80.12 %** de aciertos dentro de ±10 % en fuentes conocidas y **41.57 %** al excluir cada colección del ajuste y de la selección de parámetros. Con cinta se obtuvo 92 % en 50 casos de fuentes conocidas y 64 % al omitir su origen. Falta validar la meta en ranchos independientes.
+
+Con las dependencias de `requirements.txt` instaladas, ejecute desde la raíz del repositorio en Linux o macOS.
+
+```sh
+OPENBLAS_NUM_THREADS=1 BOVISCALE_MODEL_DIR=model/field-bandas-v4 python pilot.py
+```
+
+En Windows con PowerShell, ejecute lo siguiente.
+
+```powershell
+$env:OPENBLAS_NUM_THREADS = "1"
+$env:BOVISCALE_MODEL_DIR = "model/field-bandas-v4"
+.\.venv\Scripts\python.exe pilot.py
+```
+
+Abra [el piloto local](http://127.0.0.1:8766/) y seleccione `field-bandas-v4`. Deje el perímetro vacío si no tomó una medida real. Consulte la [guía de V4](docs/field-bandas-v4.md) para calibrar por rancho con el CSV del piloto, interpretar los resultados y reproducir el entrenamiento. La API acepta el campo opcional `girth_cm` con V4. Railway sigue con V1.
+
+## Probar field-bandas-v3 con datos de otro origen
+
+V3 combina MobileNetV2 y DINOv2. En la prueba que excluyó cada colección del ajuste y de la elección de parámetros de transferencia, acertó dentro de ±10 % en **49/166 animales (29.52 %)** frente a 16/166 de V2. En fuentes conocidas alcanzó 128/166 (77.11 %). Estos resultados son experimentales. Aún falta validar con báscula en ranchos independientes.
+
+Con las dependencias de `requirements.txt` instaladas, ejecute desde la raíz del repositorio en Linux o macOS.
+
+```sh
+BOVISCALE_MODEL_DIR=model/field-bandas-v3 python pilot.py
+```
+
+En Windows con PowerShell, use los siguientes comandos.
+
+```powershell
+$env:BOVISCALE_MODEL_DIR = "model/field-bandas-v3"
+.\.venv\Scripts\python.exe pilot.py
+```
+
+Abra [el piloto](http://127.0.0.1:8766/), seleccione `field-bandas-v3` para la captura y el análisis, y conserve ambas fotos si desea calibrar el modelo. La [guía de V3](docs/field-bandas-v3.md) describe el ajuste por rancho con el ZIP del piloto, las pruebas y la reproducción del entrenamiento. El contenedor predeterminado de Railway sigue usando V1.
+
+## Probar field-bandas-v2 en el piloto local
+
+`field-bandas-v2` incorpora segmentación y regresión con un núcleo cuadrático. En la prueba interna con dos fotos acertó dentro de ±10 % en 127 de 166 casos (76.51 %). Al reentrenar dejando fuera cada colección por turnos, el acierto en las fuentes omitidas fue del 10.18 %. Su uso en ranchos nuevos requiere validación con báscula. Consulte los [resultados y la guía de entrenamiento](docs/field-bandas-v2.md).
+
+Con las dependencias de `requirements.txt` instaladas, ejecute en Linux desde la raíz del repositorio:
+
+```sh
+BOVISCALE_MODEL_DIR=model/field-bandas-v2 python pilot.py
+```
+
+En Windows con PowerShell:
+
+```powershell
+$env:BOVISCALE_MODEL_DIR = "model/field-bandas-v2"
+.\.venv\Scripts\python.exe pilot.py
+```
+
+Abra [el piloto local](http://127.0.0.1:8766/) y elija `field-bandas-v2` en **Versión del modelo** y en **Versión para el análisis**. El piloto ofrece ambas versiones. Con la misma variable, `python remote_api.py` sirve exclusivamente la versión seleccionada y requiere `BOVISCALE_API_KEY`. El contenedor de Railway incluye únicamente V1.
 
 ## Desplegar la API en Railway
 

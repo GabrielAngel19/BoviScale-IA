@@ -5,6 +5,12 @@
   const dialog = $("measure-dialog");
   const modelSelect = $("capture-model");
   const historyModel = $("history-model");
+  const historyMode = $("history-mode");
+  const girth = capture.elements.girth_cm;
+  const observedMin = 153;
+  const observedMax = 230;
+  $("girth-range").textContent = "Intervalo de entrenamiento de " + observedMin + " a " + observedMax + " cm";
+  const extrapolated = (cm) => cm != null && (cm < observedMin || cm > observedMax);
   const predict = $("predict");
   const captureDate = $("capture-date");
   const dateDisplay = new Intl.DateTimeFormat("es-MX", { dateStyle: "medium", timeZone: "UTC" });
@@ -19,6 +25,19 @@
   let currentCase = null;
   let updating = false;
   let submittingCapture = false;
+  let girthModels = [];
+
+  function showGirthWarning() {
+    $("girth-warning").hidden = !girth.validity.valid || !extrapolated(girth.valueAsNumber);
+  }
+
+  function syncGirth() {
+    const enabled = girthModels.includes(modelSelect.value);
+    $("girth-field").hidden = !enabled;
+    girth.disabled = !enabled;
+    if (!enabled) girth.value = "";
+    showGirthWarning();
+  }
 
   function message(node, value, failed = false) {
     node.textContent = value;
@@ -91,8 +110,14 @@
       if (item.notes) detail(animal, item.notes);
       const captured = cell(row, formatDate(item.captured_on));
       detail(captured, item.photo_count + (item.photo_count === 1 ? " foto" : " fotos"));
+      if (girthModels.includes(item.model)) {
+        detail(captured, item.girth_cm == null ? "Sin cinta" : "Cinta · " + numbers.format(item.girth_cm) + " cm");
+        if (extrapolated(item.girth_cm)) detail(captured, "Fuera del intervalo de entrenamiento");
+      }
       if (item.retained) detail(captured, "Fotos conservadas");
-      cell(row, kg(item.estimated_kg)).classList.add("nowrap");
+      const estimated = cell(row, kg(item.estimated_kg));
+      if (item.estimated_height_cm != null) detail(estimated, "Altura visual · " + numbers.format(item.estimated_height_cm) + " cm");
+      if (item.estimated_girth_cm != null) detail(estimated, "Perímetro visual · " + numbers.format(item.estimated_girth_cm) + " cm");
       const scale = cell(row, item.scale_kg == null ? "Pendiente" : kg(item.scale_kg));
       if (item.weighed_on) detail(scale, formatDate(item.weighed_on));
       if (item.comparison_status === "different_date") {
@@ -114,13 +139,21 @@
   }
 
   let stateRequest = 0;
-  async function refresh(model = historyModel.value) {
+  async function refresh(model = historyModel.value, mode = historyMode.value) {
     const id = ++stateRequest;
-    const data = await call("/api/pilot" + (model ? "?model=" + encodeURIComponent(model) : ""));
+    const params = new URLSearchParams({ mode });
+    if (model) params.set("model", model);
+    const data = await call("/api/pilot?" + params);
     if (id !== stateRequest) return;
     message($("page-error"), "");
     replaceOptions(modelSelect, data.models, modelSelect.value || data.default_model);
     replaceOptions(historyModel, data.known_models, data.selected_model);
+    girthModels = data.girth_models;
+    syncGirth();
+    historyMode.value = data.selected_mode;
+    $("mode-field").hidden = !data.by_girth.length;
+    $("girth-comparison").hidden = !data.by_girth.length;
+    renderGroups($("girth-groups"), data.by_girth);
     predict.disabled = submittingCapture || !data.models.length;
     if (!data.models.length) message($("page-error"), "No hay versiones del modelo listas para predecir.");
     const summary = data.summary;
@@ -253,7 +286,10 @@
     }
   });
   capture.elements.scale_kg.addEventListener("input", syncScaleFields);
-  historyModel.addEventListener("change", () => refresh().catch(report));
+  modelSelect.addEventListener("change", syncGirth);
+  girth.addEventListener("input", showGirthWarning);
+  historyModel.addEventListener("change", () => refresh(historyModel.value, "all").catch(report));
+  historyMode.addEventListener("change", () => refresh().catch(report));
   capture.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (submittingCapture) return;
@@ -264,9 +300,12 @@
     message($("capture-message"), "");
     try {
       const item = await call("/api/pilot", { method: "POST", body: submit });
-      const comparison = item.absolute_error_pct == null ? "" : " · Error: " + pct(item.absolute_error_pct);
-      message($("capture-message"), "Peso estimado guardado: " + kg(item.estimated_kg) + comparison);
+      const comparison = item.absolute_error_pct == null ? "" : " · Error de " + pct(item.absolute_error_pct);
+      const warning = extrapolated(item.girth_cm) ? " · Peso extrapolado" : "";
+      message($("capture-message"), "Estimación guardada de " + kg(item.estimated_kg) + comparison + warning);
       capture.elements.animal_id.value = "";
+      girth.value = "";
+      showGirthWarning();
       capture.elements.scale_kg.value = "";
       capture.elements.notes.value = "";
       for (const input of capture.querySelectorAll(".picture")) {
@@ -274,7 +313,8 @@
         updatePreview(input);
       }
       syncScaleFields();
-      await refresh(item.model).catch(report);
+      const mode = girthModels.includes(item.model) ? (item.girth_cm == null ? "photos" : "girth") : "all";
+      await refresh(item.model, mode).catch(report);
     } catch (error) {
       message($("capture-message"), error.message, true);
     } finally {

@@ -6,3 +6,26 @@ __pycache__/
 *.key
 /data/
 /.venv/
+
+# Compilación y datos privados del piloto móvil
+/mobile/android/build/
+/mobile/android/local.properties
+*.keystore
+*.jks
+*.p12
+*.idsig
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+/mobile/node_modules/
+/mobile/android/.gradle/
+/mobile/android/app/build/
+/mobile/android/.kotlin/
+/mobile/*.log
+
+# Copias completas restauradas con model/parts/restaurar.py
+/model/field-bandas-v3/dino.onnx
+/model/field-bandas-v4/dino.onnx
+/model/field-bandas-v4/regressor.npz

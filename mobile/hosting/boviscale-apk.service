@@ -1,0 +1,17 @@
+[Unit]
+Description=BoviScale Campo · Descargas de Android en la red local
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.local/share/boviscale-apk/wifi.env
+ExecStart=/usr/bin/python3 -I -B %h/.local/share/boviscale-apk/serve_apk.py --directory %h/.local/share/boviscale-apk/downloads --interface ${INTERFACE} --connection-uuid ${PROFILE} --port 8768
+Restart=on-failure
+RestartSec=15s
+UMask=0077
+NoNewPrivileges=yes
+MemoryMax=192M
+TasksMax=48
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+
+[Install]
+WantedBy=default.target

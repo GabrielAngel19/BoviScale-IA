@@ -21,7 +21,7 @@ from PIL import Image
 from waitress import serve
 from werkzeug.exceptions import HTTPException
 
-from inference import DEFAULT_PREDICTION_RUN, IMAGE_FORMATS, InvalidPhoto, estimate_weight
+from inference import DEFAULT_PREDICTION_RUN, IMAGE_FORMATS, InvalidPhoto, estimate, parse_girth
 from vision import Encoder
 from weight_lab import ENCODER_FILENAME, REGRESSOR_FILENAME, load_regressor
 from yolo_cow_cropper import CowDetectionError
@@ -44,6 +44,9 @@ CREATE TABLE IF NOT EXISTS cases (
     notes TEXT NOT NULL,
     model TEXT NOT NULL,
     photo_count INTEGER NOT NULL CHECK (photo_count IN (1, 2)),
+    girth_cm REAL CHECK (girth_cm BETWEEN 70 AND 300),
+    estimated_height_cm REAL,
+    estimated_girth_cm REAL,
     estimated_kg REAL NOT NULL CHECK (estimated_kg > 0),
     scale_kg REAL CHECK (scale_kg > 0),
     weighed_on TEXT,
@@ -65,9 +68,14 @@ RANGES = (
 )
 CSV_FIELDS = (
     "id", "ranch", "animal_id", "cattle_type", "captured_on", "model", "photo_count",
-    "estimated_kg", "scale_kg", "weighed_on", "comparison_status", "signed_error_kg",
+    "girth_cm", "estimated_height_cm", "estimated_girth_cm", "estimated_kg",
+    "scale_kg", "weighed_on", "comparison_status", "signed_error_kg",
     "absolute_error_pct", "within_10_pct", "notes", "photo_1", "photo_2",
 )
+
+
+def supports_girth(model: str) -> bool:
+    return model == "field-bandas-v4" or model.startswith("field-bandas-v4-")
 
 
 def open_database(path: Path) -> sqlite3.Connection:
@@ -193,12 +201,29 @@ def create_app(database: Path = DEFAULT_DATABASE, *, mobile_origin=None, mobile_
                 and not url.username and not url.password and not url.path and not url.query and not url.fragment):
             raise ValueError("Configura el origen HTTPS de Tailscale y la cuenta autorizada.")
         trusted_hosts.append(url.hostname)
-    for filename in (ENCODER_FILENAME, REGRESSOR_FILENAME):
-        if not (MODEL / filename).is_file():
-            raise FileNotFoundError(f"Falta el archivo del modelo: {MODEL / filename}")
+    model_dirs = {DEFAULT_PREDICTION_RUN: MODEL}
+    if configured := os.environ.get("BOVISCALE_MODEL_DIR"):
+        additional = Path(configured)
+        if additional.resolve() != MODEL.resolve():
+            if not additional.name or additional.name in model_dirs:
+                raise ValueError("Usa un directorio con un nombre de versión distinto para el modelo adicional.")
+            model_dirs[additional.name] = additional
+    for directory in model_dirs.values():
+        for filename in (ENCODER_FILENAME, REGRESSOR_FILENAME):
+            if not (directory / filename).is_file():
+                raise FileNotFoundError(f"Falta el archivo del modelo: {directory / filename}")
     database.parent.mkdir(parents=True, exist_ok=True)
     with closing(open_database(database)) as db, db:
         db.executescript(SCHEMA)
+        # Conservar las pruebas y fotografías anteriores. Una medida ausente queda en NULL.
+        db.execute("BEGIN IMMEDIATE")
+        columns = {col["name"] for col in db.execute("PRAGMA table_info(cases)")}
+        if "girth_cm" not in columns:
+            db.execute("ALTER TABLE cases ADD COLUMN girth_cm REAL CHECK (girth_cm BETWEEN 70 AND 300)")
+        if "estimated_height_cm" not in columns:
+            db.execute("ALTER TABLE cases ADD COLUMN estimated_height_cm REAL")
+        if "estimated_girth_cm" not in columns:
+            db.execute("ALTER TABLE cases ADD COLUMN estimated_girth_cm REAL")
 
     app = Flask(__name__, static_folder=None)
     app.config.update(
@@ -256,16 +281,34 @@ def create_app(database: Path = DEFAULT_DATABASE, *, mobile_origin=None, mobile_
 
     @app.get("/api/pilot")
     def state():
-        models = [DEFAULT_PREDICTION_RUN]
+        models = list(model_dirs)
         model = request.args.get("model")
         with closing(open_database(database)) as db:
             records = read_records(db)
         known_models = list(dict.fromkeys(models + [case["model"] for case in records]))
-        default = DEFAULT_PREDICTION_RUN if DEFAULT_PREDICTION_RUN in models else next(iter(models), None)
         if model and model not in known_models:
             abort(404, "No existe esa versión en el piloto.")
-        selected = model or default or next(iter(known_models), None)
+        selected = model or DEFAULT_PREDICTION_RUN
         records = [case for case in records if case["model"] == selected]
+        mode = request.args.get("mode", "all")
+        girth_models = [name for name in known_models if supports_girth(name)]
+        girth_groups = []
+        if selected in girth_models:
+            # La tabla por modalidad conserva ambas filas aunque se filtre el historial.
+            groups = {
+                "photos": [case for case in records if case["girth_cm"] is None],
+                "girth": [case for case in records if case["girth_cm"] is not None],
+            }
+            girth_groups = [
+                {"label": "Solo fotos", **summarize(groups["photos"])},
+                {"label": "Fotos y cinta", **summarize(groups["girth"])},
+            ]
+            if mode in groups:
+                records = groups[mode]
+            elif mode != "all":
+                abort(400, "Revisa la modalidad del piloto.")
+        elif mode != "all":
+            abort(400, "Esta versión solo admite fotografías.")
         matched = [case for case in records if case["comparison_status"] == "matched"]
         ranges = []
         for label, in_range in RANGES:
@@ -276,7 +319,8 @@ def create_app(database: Path = DEFAULT_DATABASE, *, mobile_origin=None, mobile_
             for count, label in ((1, "Una foto"), (2, "Dos fotos"))
         ]
         return {
-            "models": models, "known_models": known_models, "default_model": default,
+            "models": models, "known_models": known_models, "default_model": DEFAULT_PREDICTION_RUN,
+            "girth_models": girth_models, "selected_mode": mode, "by_girth": girth_groups,
             "selected_model": selected, "cases": records, "summary": summarize(records), "ranges": ranges,
             "by_cattle_type": by_cattle_type(matched), "by_photo_count": photo_groups,
         }
@@ -291,8 +335,11 @@ def create_app(database: Path = DEFAULT_DATABASE, *, mobile_origin=None, mobile_
         captured_on = required_date(fields.get("captured_on", ""), "las fotos")
         scale_kg, weighed_on = scale_input(fields)
         model_id = fields.get("model", "")
-        if model_id != DEFAULT_PREDICTION_RUN:
+        if model_id not in model_dirs:
             abort(404, "La versión elegida no tiene un modelo listo para predecir.")
+        girth_cm = parse_girth(fields.get("girth_cm"))
+        if girth_cm is not None and not supports_girth(model_id):
+            raise ValueError("Esta versión solo admite fotografías. Selecciona V4 para usar la cinta.")
         uploads = [file for file in request.files.getlist("photos") if file.filename]
         if not 1 <= len(uploads) <= 2:
             raise ValueError("Selecciona una o dos fotos del mismo bovino.")
@@ -300,15 +347,17 @@ def create_app(database: Path = DEFAULT_DATABASE, *, mobile_origin=None, mobile_
         if any(len(data) > PHOTO_LIMIT for data in raw):
             abort(413)
         with inference_lock:
-            encoder, regressor = loaded_model(MODEL)
-            estimate = estimate_weight(encoder, regressor, raw, FORMATS)
+            encoder, regressor = loaded_model(model_dirs[model_id])
+            result = estimate(encoder, regressor, raw, FORMATS, girth_cm=girth_cm)
         keep = fields.get("retain_photos") == "1"
         with closing(open_database(database)) as db, db:
             saved = db.execute("""
                 INSERT INTO cases(animal_id, ranch, cattle_type, captured_on, notes, model, photo_count,
-                                  estimated_kg, scale_kg, weighed_on)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, (animal, ranch, cattle_type, captured_on, notes, model_id, len(raw), estimate, scale_kg, weighed_on))
+                                  girth_cm, estimated_height_cm, estimated_girth_cm, estimated_kg, scale_kg, weighed_on)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (animal, ranch, cattle_type, captured_on, notes, model_id, len(raw), girth_cm,
+                  result.get("estimated_height_cm"), result.get("estimated_girth_cm"),
+                  result["estimated_weight_kg"], scale_kg, weighed_on))
             case_id = saved.lastrowid
             if keep:
                 for index, data in enumerate(raw, start=1):

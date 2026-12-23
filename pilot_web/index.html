@@ -31,6 +31,15 @@
             <label>Tipo o raza <small>Opcional</small><input name="cattle_type" maxlength="80" placeholder="Criollo, cruza, Angus…"></label>
             <label>Fecha de las fotos <span aria-hidden="true">*</span><input type="date" name="captured_on" id="capture-date" required></label>
             <label class="wide">Versión del modelo <span aria-hidden="true">*</span><select name="model" id="capture-model" required></select></label>
+            <div class="wide fields" id="girth-field" hidden>
+              <label>Perímetro torácico (cm) <small>Opcional</small>
+                <input name="girth_cm" type="number" min="70" max="300" step="any" inputmode="decimal"
+                       placeholder="180" aria-describedby="girth-hint girth-range girth-warning" disabled>
+                <span class="hint" id="girth-range"></span>
+              </label>
+              <p class="hint" id="girth-hint">Rodea el tórax justo detrás de las patas delanteras. Mantén la cinta nivelada y sin comprimir. Deja el campo vacío para usar solo fotos.</p>
+              <p class="wide notice" id="girth-warning" role="status" hidden>La medida está fuera del intervalo de entrenamiento. V4 extrapolará el peso y el error podría ser mayor. Verifica la cinta y las unidades.</p>
+            </div>
           </div>
           <fieldset class="photo-area">
             <legend>Fotos del animal</legend>
@@ -80,6 +89,13 @@
           <p>Comparaciones con foto y peso de báscula del mismo día.</p>
         </div>
         <label>Versión para el análisis<select id="history-model"></select></label>
+        <label id="mode-field" hidden>Modalidad de resultados e historial
+          <select id="history-mode">
+            <option value="all">Ambas modalidades</option>
+            <option value="photos">Solo fotos</option>
+            <option value="girth">Fotos y cinta</option>
+          </select>
+        </label>
         <div class="metrics">
           <div class="metric featured"><span>Dentro de ±10%</span><strong id="accuracy">—</strong><small>Meta del piloto: 90%</small></div>
           <div class="metric"><span>Error absoluto medio</span><strong id="mae">—</strong></div>
@@ -87,6 +103,15 @@
           <div class="metric"><span>Comparaciones válidas</span><strong id="matched">0</strong><small id="animal-count">0 bovinos</small></div>
         </div>
         <p id="coverage" class="hint"></p>
+        <div id="girth-comparison" hidden>
+          <h3>Comparación de ambas modalidades</h3>
+          <div class="range-wrapper">
+            <table class="ranges">
+              <thead><tr><th scope="col">Modalidad</th><th scope="col">Bovinos</th><th scope="col">±10%</th><th scope="col">Error medio</th></tr></thead>
+              <tbody id="girth-groups"></tbody>
+            </table>
+          </div>
+        </div>
         <h3>Por peso de báscula</h3>
         <div class="range-wrapper">
           <table class="ranges">
@@ -121,14 +146,14 @@
       <div class="section-heading history-header">
         <div>
           <h2 id="history-title">Historial</h2>
-          <p>Completa los pesajes pendientes. Las exportaciones incluyen todas las versiones.</p>
+          <p>Completa los pesajes pendientes. Las exportaciones incluyen todas las versiones y modalidades.</p>
         </div>
         <div class="downloads">
           <a class="button secondary" href="/api/pilot/export.csv">Exportar CSV</a>
           <a class="button secondary" href="/api/pilot/export.zip">Exportar ZIP</a>
         </div>
       </div>
-      <p class="empty" id="empty-history" hidden>Aún no hay pruebas para esta versión.</p>
+      <p class="empty" id="empty-history" hidden>Aún no hay pruebas para esta selección.</p>
       <div class="table-wrapper" id="history-table" hidden>
         <table>
           <thead>

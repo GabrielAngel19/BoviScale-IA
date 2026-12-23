@@ -1,0 +1,11 @@
+{
+  "kind": "mobilenet-dinov2-v3",
+  "groups": {
+    "spatial": 0.9045340337332909,
+    "global": 0.30151134457776363,
+    "mask": 0.30151134457776363,
+    "cls": 1.0
+  },
+  "sha256": "8908cd7dd319b2d831f7976c456e70bfe77aee3b67a4df18fc6eb0a0517614af",
+  "dino_sha256": "83141175ec78b4ff9a2bb58a4c7c264ba0054d1c2e122e5a8114b79a8d4179ea"
+}
