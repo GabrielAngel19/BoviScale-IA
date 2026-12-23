@@ -37,6 +37,11 @@ h3 { font-size: 1rem; margin: 16px 0 8px; }
 
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 15px; }
 .wide { grid-column: 1 / -1; }
+#girth-field { align-items: center; padding: 12px; background: var(--light); border-radius: 10px; }
+#girth-hint { margin-top: 0; }
+#girth-range { display: block; font-weight: 400; font-size: .8rem; }
+#girth-warning { color: #78451c; background: #fff6df; border-color: #e8c488; font-size: .87rem; }
+#mode-field { margin-top: 12px; }
 label { display: block; font-size: .89rem; font-weight: 630; min-width: 0; }
 label small { color: var(--muted); font-weight: 400; margin-left: 3px; }
 label > span[aria-hidden] { color: #376651; }

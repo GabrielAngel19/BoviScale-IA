@@ -9,7 +9,7 @@ from math import isfinite
 from PIL import Image
 
 from vision import Encoder
-from weight_lab import Regressor, predict_weight_kg
+from weight_lab import Regressor
 from yolo_cow_cropper import CowDetectionError
 
 
@@ -17,6 +17,20 @@ IMAGE_FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
 MAX_UPLOAD_BYTES = 16 * 1024 * 1024
 MAX_IMAGE_PIXELS = 50_000_000
 DEFAULT_PREDICTION_RUN = "field-bandas-v1"
+
+
+def parse_girth(value) -> float | None:
+    if value is None or isinstance(value, str) and not value.strip():
+        return None
+    if isinstance(value, str):
+        value = value.strip().replace(",", ".")
+    try:
+        cm = float(value)
+    except (TypeError, ValueError, OverflowError):
+        cm = float("nan")
+    if not isfinite(cm) or not 70 <= cm <= 300:
+        raise ValueError("Indica el perímetro torácico en centímetros, entre 70 y 300.")
+    return cm
 
 
 class InvalidPhoto(ValueError):
@@ -37,7 +51,7 @@ def json_body_limit(photo_limit: int) -> int:
     return 2 * base64_limit(photo_limit) + 1024
 
 
-def decode_photos(body: bytes, photo_limit: int = MAX_UPLOAD_BYTES) -> list[bytes]:
+def decode_request(body: bytes, photo_limit: int = MAX_UPLOAD_BYTES) -> tuple[list[bytes], float | None]:
     try:
         payload = json.loads(body.decode("utf-8"))
     except (ValueError, RecursionError) as error:
@@ -59,16 +73,24 @@ def decode_photos(body: bytes, photo_limit: int = MAX_UPLOAD_BYTES) -> list[byte
         ) from error
     if any(len(image) > photo_limit for image in images):
         raise InvalidPredictionRequest(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, too_large)
-    return images
+    try:
+        girth = parse_girth(payload.get("girth_cm"))
+    except ValueError as error:
+        raise InvalidPredictionRequest(HTTPStatus.BAD_REQUEST, str(error)) from error
+    return images, girth
 
 
-def estimate_photo(encoder: Encoder, model: Regressor, data: bytes, formats: list[str]) -> float:
+def decode_photos(body: bytes, photo_limit: int = MAX_UPLOAD_BYTES) -> list[bytes]:
+    return decode_request(body, photo_limit)[0]
+
+
+def encode_photo(encoder: Encoder, data: bytes, formats: list[str]):
     try:
         with Image.open(BytesIO(data), formats=formats) as source:
             if source.width * source.height > MAX_IMAGE_PIXELS:
                 raise ValueError("La foto supera 50 megapíxeles.")
             source.load()
-            return predict_weight_kg(encoder, model, source)
+            return encoder.encode(source)
     except Image.DecompressionBombError as error:
         raise InvalidPhoto("La foto supera 50 megapíxeles.") from error
     except (OSError, SyntaxError, EOFError) as error:
@@ -79,10 +101,33 @@ def estimate_photo(encoder: Encoder, model: Regressor, data: bytes, formats: lis
         raise InvalidPhoto(str(error)) from error
 
 
-def estimate_weight(
-    encoder: Encoder, model: Regressor, images: list[bytes], formats: list[str],
-) -> float:
-    weights = [estimate_photo(encoder, model, data, formats) for data in images]
+def estimate_photo(encoder: Encoder, model: Regressor, data: bytes, formats: list[str]) -> float:
+    return float(model.predict(encode_photo(encoder, data, formats)))
+
+
+def estimate(
+    encoder: Encoder, model: Regressor, images: list[bytes], formats: list[str], *, girth_cm=None,
+) -> dict:
+    girth = parse_girth(girth_cm)
+    if girth is not None and model.morphometry is None:
+        raise InvalidPredictionRequest(HTTPStatus.BAD_REQUEST, "Esta versión no admite perímetro torácico.")
+    features = [encode_photo(encoder, data, formats) for data in images]
+    weights = [float(model.predict(x, girth_cm=girth)) for x in features]
     if not all(isfinite(weight) for weight in weights):
         raise RuntimeError("El modelo devolvió un peso no finito.")
-    return round(sum(weights) / len(weights), 1)
+    result = dict(estimated_weight_kg=round(sum(weights) / len(weights), 1))
+    if model.morphometry is not None:
+        result["mode"] = "photos" if girth is None else "photos_and_girth"
+        sizes = [model.dimensions(x) for x in features]
+        for name, values in zip(("estimated_height_cm", "estimated_girth_cm"), zip(*sizes)):
+            result[name] = round(float(sum(values)) / len(values), 1) if all(map(isfinite, values)) else None
+        if girth is not None:
+            lower, upper = model.morphometry.girth_range
+            result["girth_outside_training_range"] = not lower <= girth <= upper
+    return result
+
+
+def estimate_weight(
+    encoder: Encoder, model: Regressor, images: list[bytes], formats: list[str], *, girth_cm=None,
+) -> float:
+    return estimate(encoder, model, images, formats, girth_cm=girth_cm)["estimated_weight_kg"]

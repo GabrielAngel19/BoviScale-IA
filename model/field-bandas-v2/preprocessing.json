@@ -1,0 +1,9 @@
+{
+  "kind": "mobilenet-mask-v2",
+  "groups": {
+    "spatial": 0.9045340337332909,
+    "global": 0.30151134457776363,
+    "mask": 0.30151134457776363
+  },
+  "sha256": "8908cd7dd319b2d831f7976c456e70bfe77aee3b67a4df18fc6eb0a0517614af"
+}

@@ -10,7 +10,7 @@ from werkzeug.exceptions import HTTPException
 
 from inference import (
     DEFAULT_PREDICTION_RUN, IMAGE_FORMATS, InvalidPhoto, InvalidPredictionRequest,
-    decode_photos, estimate_weight, json_body_limit,
+    decode_request, estimate, json_body_limit,
 )
 from vision import Encoder
 from weight_lab import ENCODER_FILENAME, load_regressor
@@ -70,13 +70,13 @@ def create_app() -> Flask:
         if request.mimetype != "application/json":
             return {"error": "Usa Content-Type: application/json."}, HTTPStatus.UNSUPPORTED_MEDIA_TYPE
         try:
-            photos = decode_photos(request.get_data(cache=False), REMOTE_PHOTO_LIMIT)
-            weight = estimate_weight(encoder, model, photos, formats)
+            photos, girth = decode_request(request.get_data(cache=False), REMOTE_PHOTO_LIMIT)
+            result = estimate(encoder, model, photos, formats, girth_cm=girth)
         except InvalidPredictionRequest as error:
             return {"error": str(error)}, error.status
         except (InvalidPhoto, CowDetectionError) as error:
             return {"error": str(error)}, HTTPStatus.UNPROCESSABLE_ENTITY
-        return {"estimated_weight_kg": weight}
+        return result
 
     return app
 
