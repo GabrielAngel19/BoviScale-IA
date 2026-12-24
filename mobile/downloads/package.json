@@ -1,13 +1,13 @@
 {
   "name": "@gabrielangel19/boviscale-campo-android",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Instalador firmado de pruebas de BoviScale Campo para Android ARM. Descarga directa en la ficha del paquete.",
   "repository": {
     "type": "git",
     "url": "https://github.com/GabrielAngel19/BoviScale-IA.git",
     "directory": "mobile/downloads"
   },
-  "homepage": "https://raw.githubusercontent.com/GabrielAngel19/BoviScale-IA/41beb2ef389b46f9e6dff1cd8db55087f450c4aa/mobile/downloads/BoviScale-Campo.apk",
+  "homepage": "https://raw.githubusercontent.com/GabrielAngel19/BoviScale-IA/main/mobile/downloads/BoviScale-Campo.apk",
   "files": ["BoviScale-Campo.apk", "SHA256SUMS"],
   "publishConfig": {
     "registry": "https://npm.pkg.github.com"

@@ -75,8 +75,13 @@ def event():
         abort(400, "Revisión no válida.")
     if data["op"] == "delete":
         obj(*common)
-        return uid, rev, (None,) * 6
-    obj(*common, "animal", "date", "kg", "girth", "v1", "v2", "encoder")
+        return uid, rev, (None,) * 7
+    optional = ("tag",) if "tag" in data else ()
+    obj(*common, "animal", "date", "kg", "girth", "v1", "v2", "encoder", *optional)
+    tag = data.get("tag")
+    if optional and (not isinstance(tag, str) or not tag.strip() or len(tag) > 80
+                     or any(ord(c) < 32 or 127 <= ord(c) <= 159 or 0xd800 <= ord(c) <= 0xdfff for c in tag)):
+        abort(422, "Arete inválido.")
     animal = checked(data["animal"], HEX)
     kg, cm = data["kg"], data["girth"]
     try:
@@ -90,7 +95,7 @@ def event():
         validate_views(first, second)
     except (TypeError, ValueError, OverflowError):
         abort(422, "Revisa la fecha, la báscula y los datos de la imagen.")
-    return uid, rev, (animal, day, kg, cm, first, second)
+    return uid, rev, (animal, day, kg, cm, first, second, tag)
 
 
 def create_app(db_path, admin_hash):
@@ -110,6 +115,8 @@ def create_app(db_path, admin_hash):
 
     with closing(sqlite3.connect(db_path)) as db:
         db.executescript(SCHEMA)
+        if "tag" not in {col[1] for col in db.execute("PRAGMA table_info(events)")}:
+            db.execute("ALTER TABLE events ADD COLUMN tag TEXT")
 
     @app.after_request
     def private(response):
@@ -185,6 +192,19 @@ def create_app(db_path, admin_hash):
                 result.append(info)
         return {"teams": result}
 
+    @app.get("/api/admin/teams/<group>/weights")
+    def weights(group):
+        checked(group, UUID)
+        with database() as db:
+            if not db.execute("SELECT 1 FROM teams WHERE group_id=?", (group,)).fetchone():
+                abort(404, "No se encontró el rancho.")
+            rows = db.execute("""
+                SELECT e.tag, e.date, e.kg, e.girth, d.name AS device
+                FROM events e JOIN devices d USING(device_id)
+                WHERE d.group_id=? AND e.kg IS NOT NULL
+                ORDER BY e.date DESC, e.sequence DESC""", (group,))
+            return {"weights": [dict(row) for row in rows]}
+
     @app.post("/api/admin/devices")
     def invite():
         data = obj("group_id", "name")
@@ -245,15 +265,19 @@ def create_app(db_path, admin_hash):
         with database(True) as db:
             device, group = authenticate(db)
             uid, rev, payload = event()
-            old = db.execute("SELECT revision,animal,date,kg,girth,v1,v2 FROM events "
+            old = db.execute("SELECT revision,animal,date,kg,girth,v1,v2,tag FROM events "
                              "WHERE device_id=? AND uuid=?", (device, uid)).fetchone()
             if old and rev == old["revision"] and old[1:] != payload:
                 abort(409, "Revisión en conflicto.")
             if old and rev > old["revision"] and old["animal"] is None and payload[0] is not None:
                 abort(409, "Registro retirado.")
-            if not old or rev > old["revision"]:
+            if old and rev > old["revision"] and old[1:-1] == payload[:-1]:
+                # Compartir u ocultar un arete no altera la selección del pesaje más reciente.
+                db.execute("UPDATE events SET revision=?,tag=? WHERE device_id=? AND uuid=?",
+                           (rev, payload[-1], device, uid))
+            elif not old or rev > old["revision"]:
                 version = db.execute("SELECT version+1 FROM teams WHERE group_id=?", (group,)).fetchone()[0]
-                db.execute("INSERT OR REPLACE INTO events VALUES(?,?,?,?,?,?,?,?,?,?)",
+                db.execute("INSERT OR REPLACE INTO events VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                            (device, uid, rev, version, *payload))
                 rows = db.execute("""
                     SELECT animal,date,kg,girth,v1,v2 FROM events JOIN devices USING(device_id)

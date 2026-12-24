@@ -1,10 +1,16 @@
 # BoviScale Campo para Android
 
-**Versión 0.3.0 · Piloto de pruebas · Android 8.0 o superior (API 26)**
+**Versión 0.4.0 · Piloto de pruebas · Android 8.0 o superior (API 26)**
 
 Registra bovinos, estima el peso y entrena un ajuste propio para cada rancho desde el teléfono. Una vez instalada, la aplicación trabaja sin conexión y sin una PC. Usa una báscula para comprobar las estimaciones. La meta del piloto es que al menos 90 de cada 100 animales tengan un error de hasta ±10 %.
 
-[Descargar APK para teléfonos ARM · 34,2 MB](https://raw.githubusercontent.com/GabrielAngel19/BoviScale-IA/41beb2ef389b46f9e6dff1cd8db55087f450c4aa/mobile/downloads/BoviScale-Campo.apk) · [Consultar SHA-256](downloads/SHA256SUMS) · [Resultados de las versiones de escritorio](../docs/resultados/README.md)
+[Descargar APK para teléfonos ARM · 34,2 MB](https://raw.githubusercontent.com/GabrielAngel19/BoviScale-IA/main/mobile/downloads/BoviScale-Campo.apk) · [Consultar SHA-256](downloads/SHA256SUMS) · [Resultados de las versiones de escritorio](../docs/resultados/README.md)
+
+## Compartir aretes con el administrador
+
+Los aretes son privados hasta que el colaborador active **Equipo → Compartir aretes** en un rancho vinculado. Al confirmar, se sincronizan los aretes de los registros vinculados que sigan guardados en el teléfono. El panel muestra el arete, peso de báscula, fecha, perímetro si existe y el alias del teléfono de origen.
+
+Para retirar los aretes, toca **Ocultar aretes**. Al sincronizar, el servidor los borra de la tabla. Los pesajes y el ajuste del rancho se conservan. La opción requiere BoviScale Campo 0.4.0. Los registros enviados desde teléfonos con 0.3.0 no contienen el arete en el servidor, hasta que el colaborador los actualice y active el permiso.
 
 ## Preparar los teléfonos del equipo
 
@@ -14,7 +20,7 @@ Registra bovinos, estima el peso y entrena un ajuste propio para cada rancho des
 4. Ya puedes trabajar sin señal. Registra fotos, el mismo arete en todos los teléfonos y el peso de báscula del día. Si hace falta, completa el peso durante ese día en **Historial**. El contador en **Equipo** solo incluye registros listos para enviar y bajas.
 5. Al recuperar señal, Android programa el envío por WiFi o datos móviles. Revisa **Equipo → Última confirmación** y los pendientes. Si la app estaba detenida a la fuerza, ábrela de nuevo. **Solicitar envío** pide un intento a Android, que puede retrasarlo por batería o red.
 
-Solo las capturas nuevas hechas con un vínculo activo se comparten. El servidor recibe la fecha, el peso real, el perímetro opcional, un identificador derivado del arete y los vectores de las fotos. El nombre local del rancho, las fotos originales y los aretes en texto permanecen en el teléfono. Los vectores también son información privada. Las capturas anteriores, las de otros ranchos y las creadas en pausa quedan fuera de los envíos. Consulta la [guía del administrador](../equipo/README.md) antes de desvincular.
+Solo las capturas nuevas hechas con un vínculo activo se comparten. El servidor recibe la fecha, el peso real, el perímetro opcional, un identificador derivado del arete y los vectores de las fotos. Por defecto el arete original permanece en el teléfono. En **Equipo**, cada colaborador puede autorizar **Compartir aretes** por rancho. Al activarlo se envían los aretes de los registros vinculados que conserva el teléfono y de los nuevos. El panel los muestra junto a fecha, peso, perímetro y alias del teléfono. Al elegir **Ocultar aretes**, sus valores se eliminan del panel cuando el teléfono sincroniza. Los registros borrados también solicitan eliminar sus datos centrales. El nombre local del rancho y las fotos originales permanecen en el teléfono. Los vectores también son información privada. Las capturas anteriores, las de otros ranchos y las creadas en pausa quedan fuera de los envíos. Consulta la [guía del administrador](../equipo/README.md) antes de desvincular.
 
 [Vista de Equipo en Android 8](screenshots/Equipo.png) · [Comprobar la suma del instalador](downloads/SHA256SUMS)
 

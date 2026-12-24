@@ -145,6 +145,7 @@ final class TeamSync {
     private static JSONObject body(FieldStore.Event e, JSONObject secret) throws Exception {
         JSONObject data = new JSONObject().put("uuid", e.uuid).put("revision", e.revision).put("op", e.op);
         if ("upsert".equals(e.op)) {
+            if (e.shareTags) data.put("tag", e.tag);
             data.put("animal", animal(secret.getString("salt"), e.tag)).put("date", e.date)
                     .put("kg", e.kg).put("girth", e.girth == 0 ? JSONObject.NULL : e.girth)
                     .put("encoder", "mobilenet-v1")

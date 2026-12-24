@@ -80,6 +80,23 @@
             <div><dt>Accesos activados</dt><dd id="linked"></dd></div>
           </dl>
         </div>
+        <section class="card weights" aria-labelledby="history-title">
+          <div class="row">
+            <h2 id="history-title">Historial de pesajes</h2>
+            <input type="search" id="search-tag" aria-label="Buscar por arete" placeholder="Buscar por arete" maxlength="80" autocomplete="off">
+          </div>
+          <small id="weight-count" role="status"></small>
+          <table id="weight-table" aria-labelledby="history-title" hidden>
+            <thead><tr><th>Arete</th><th>Peso de báscula</th><th>Fecha</th><th>Perímetro</th><th>Teléfono</th></tr></thead>
+            <tbody id="weight-rows"></tbody>
+          </table>
+          <p id="tag-note" hidden>Para ver el arete original, activa <strong>Equipo → Compartir aretes</strong> en el teléfono de origen con la versión 0.4.0 o posterior y espera la sincronización.</p>
+          <div id="pages" class="row" hidden>
+            <button id="previous" class="soft">Anterior</button>
+            <small id="page"></small>
+            <button id="next" class="soft">Siguiente</button>
+          </div>
+        </section>
         <div class="columns">
           <section class="card">
             <div class="row"><h2>Ajuste del rancho</h2><span id="version" class="badge"></span></div>
@@ -100,12 +117,12 @@
           <section class="card">
             <div class="row"><h2>Teléfonos</h2><button id="add-device" class="soft">+ Agregar</button></div>
             <p>Usa un código por teléfono y rancho. Si un teléfono deja de colaborar, revoca su acceso aquí.</p>
-            <a href="https://raw.githubusercontent.com/GabrielAngel19/BoviScale-IA/41beb2ef389b46f9e6dff1cd8db55087f450c4aa/mobile/downloads/BoviScale-Campo.apk" target="_blank" rel="noopener noreferrer">Descargar APK para Android ↗</a>
+            <a href="https://raw.githubusercontent.com/GabrielAngel19/BoviScale-IA/main/mobile/downloads/BoviScale-Campo.apk" target="_blank" rel="noopener noreferrer">Descargar APK para Android ↗</a>
             <ul id="devices"></ul>
           </section>
         </div>
       </div>
-      <footer>Cada pesaje autorizado incluye fecha, peso de báscula, perímetro si se anotó, un identificador del bovino y datos numéricos de sus fotos. Las fotos originales, los aretes y las pruebas privadas se quedan en el teléfono.</footer>
+      <footer>Cada pesaje autorizado incluye fecha, peso de báscula, perímetro si se anotó, un identificador del bovino y datos numéricos de sus fotos. El arete original solo se muestra si se autorizó en el teléfono. Las fotos y las pruebas privadas permanecen en el dispositivo.</footer>
       <span id="status" role="status"></span>
     </section>
   </main>

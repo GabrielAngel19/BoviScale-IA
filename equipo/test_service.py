@@ -85,6 +85,33 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(response.status_code, status)
         return response.data
 
+    def test_weights_are_private_by_group_and_opt_in(self):
+        phone = self.issue()
+        self.link(phone)
+        path = TEAMS + "/" + self.group + "/weights"
+        def history():
+            return self.client.get(path, headers=self.admin).json["weights"]
+        row = event(2)
+        self.submit(phone, row)
+        for auth in ({}, phone):
+            self.assertEqual(self.client.get(path, headers=auth).status_code, 401)
+        self.assertEqual(history(), [dict(tag=None, kg=row["kg"], date=row["date"],
+                                          device="Móvil A", girth=row["girth"])])
+        version = self.team()["version"]
+        self.submit(phone, dict(row, revision=2, tag="0042"))
+        self.restart()
+        self.assertEqual(history()[0]["tag"], "0042")
+        self.assertEqual(self.team()["version"], version)
+        self.submit(phone, dict(row, revision=3, kg=510, tag="0042"))
+        self.assertEqual(history()[0]["kg"], 510)
+        other = self.admin_post(TEAMS, name="Otro")["group_id"]
+        self.assertEqual(self.client.get(TEAMS+"/"+other+"/weights", headers=self.admin).json["weights"], [])
+        self.submit(phone, dict(row, revision=4, kg=510))
+        self.submit(phone, dict(row, revision=3, kg=510, tag="0042"))
+        self.assertIsNone(history()[0]["tag"])
+        self.submit(phone, delete(row, 5))
+        self.assertEqual(history(), [])
+
     def test_authorization_pairing_restart_and_revocation(self):
         self.assertEqual(self.client.get("/healthz").status_code, 200)
         phone = self.issue()

@@ -141,3 +141,25 @@ textarea { font: .92rem/1.4 monospace; resize: vertical; overflow-wrap: anywhere
   thead th { font-size: .76rem }
   .intro svg { margin-top: 6px }
 }
+.weights { margin-top: 20px }
+#search-tag { width: min(100%, 18rem); margin: 0 }
+#weight-count { margin: 10px 0 }
+#weight-table { table-layout: fixed }
+#weight-table th, #weight-table td { padding: 12px 8px; overflow-wrap: anywhere }
+#weight-table tbody tr:first-child { background: transparent }
+#weight-table tbody tr:nth-child(odd) { background: #f6f9f4 }
+#weight-table tbody td { font-weight: 450 }
+#weight-table tbody td:first-of-type { color: var(--leaf); font-weight: 750 }
+#weight-table .private-tag { color: var(--muted); font-weight: 400 }
+#tag-note { font-size: .86rem }
+#pages { margin-top: 16px }
+@media(max-width: 650px) {
+  #search-tag { width: 100% }
+  #weight-table thead { position: absolute; clip-path: inset(50%) }
+  #weight-table, #weight-table tbody, #weight-table tr { display: block }
+  #weight-table tr { padding: 10px; border-top: 1px solid var(--line) }
+  #weight-table th, #weight-table td { display: flex; justify-content: space-between; gap: 12px; padding: 3px; border: 0 }
+  #weight-table td::before { content: attr(data-label); color: var(--muted); font-weight: 400 }
+  #weight-table tbody th { font-size: 1rem; font-weight: bold }
+  #weight-table tbody th::before { content: 'Arete'; font-size: .85rem; font-weight: 500 }
+}

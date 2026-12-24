@@ -128,6 +128,14 @@ final class TeamChecks {
                     && job.acknowledge(a, removed) && job.nextEvent(a) == null,
                     "La baja perdió el identificador o llevó datos privados.");
 
+            require(!another.shareTags, "Los aretes deben ser privados por omisión.");
+            ui.shareTags("B", true);
+            Event shared = job.nextEvent(b);
+            require(shared.shareTags && shared.revision == 2 && job.acknowledge(b, shared),
+                    "No se compartió la revisión autorizada.");
+            ui.shareTags("B", false);
+            require(!job.nextEvent(b).shareTags && job.nextEvent(b).revision == 3,
+                    "No se programó la retirada del arete.");
             ui.unlinkTeam("b");
             require(job.team("b") == null && !job.isActive(b) && job.entries("B").size() == 1,
                     "Desvincular afectó al historial.");
