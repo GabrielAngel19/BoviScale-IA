@@ -2,10 +2,13 @@
 
 from base64 import b64encode
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
 import secrets
+import sqlite3
 from tempfile import TemporaryDirectory
+import time
 import unittest
 from unittest.mock import patch
 from uuid import uuid4
@@ -151,6 +154,34 @@ class ServiceTest(unittest.TestCase):
         self.client.post("/api/live", headers=phone, json=row)
         self.admin_post(REVOKE, device_id=linked["device_id"])
         self.assertEqual(self.client.get(path, headers=self.admin).json["activity"], [])
+
+    def test_startup_limits_estimates_per_ranch_and_recovers_live_activity(self):
+        first = self.link(self.issue())["device_id"]
+        other = self.admin_post(TEAMS, name="Otro")['group_id']
+        second = self.link(self.issue("Móvil B", other))["device_id"]
+        now = int(time.time())
+        sessions = [str(uuid4()) for _ in range(1001)]
+        live_session = str(uuid4())
+        with closing(sqlite3.connect(self.database)) as db, db:
+            db.executemany("INSERT INTO estimate_history VALUES(?,?,?,?,?,?,?,?,?,?)", [
+                (first, session, f"{i:064x}", None, "2026-01-01", None, None, 350, "Fotos V1", now+i)
+                for i, session in enumerate(sessions)
+            ] + [
+                (second, str(uuid4()), f"{i:064x}", None, "2026-01-01", None, None, 350, "Fotos V1", now)
+                for i in range(2)
+            ])
+            db.execute("INSERT INTO live_status VALUES(?,?,?,?,?,?,?,?,?,?,?)", (
+                second, live_session, "complete", f"{7:064x}", None, "2026-01-01",
+                None, None, 350, "Fotos V1", now))
+        self.restart()
+        with closing(sqlite3.connect(self.database)) as db:
+            counts = dict(db.execute("""
+                SELECT d.group_id, COUNT(*) FROM estimate_history h
+                JOIN devices d USING(device_id) GROUP BY d.group_id
+            """))
+            self.assertEqual(counts, {self.group: 1000, other: 3})
+            self.assertIsNone(db.execute("SELECT 1 FROM estimate_history WHERE session=?", (sessions[0],)).fetchone())
+            self.assertIsNotNone(db.execute("SELECT 1 FROM estimate_history WHERE session=?", (live_session,)).fetchone())
 
     def test_authorization_pairing_restart_and_revocation(self):
         self.assertEqual(self.client.get("/healthz").status_code, 200)
