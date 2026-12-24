@@ -142,6 +142,17 @@ textarea { font: .92rem/1.4 monospace; resize: vertical; overflow-wrap: anywhere
   .intro svg { margin-top: 6px }
 }
 .weights { margin-top: 20px }
+.live { margin-top: 20px }
+#live-count { display: block; margin: 10px 0 }
+#live-table { table-layout: fixed }
+#live-table th, #live-table td { padding: 10px 7px; overflow-wrap: anywhere }
+#live-table tbody tr:first-child { background: transparent }
+#live-table tbody tr:nth-child(odd) { background: #f6f9f4 }
+#live-table tbody td { font-weight: 450 }
+#live-table tbody td:first-child { color: var(--leaf); font-weight: 750 }
+#live-table .live-estimating { color: #825216; font-weight: 700 }
+#live-table .live-complete { color: var(--leaf); font-weight: 700 }
+#live-table .live-failed, #live-table .live-stale { color: var(--muted); font-weight: 500 }
 #search-tag { width: min(100%, 18rem); margin: 0 }
 #weight-count { margin: 10px 0 }
 #weight-table { table-layout: fixed }
@@ -153,7 +164,13 @@ textarea { font: .92rem/1.4 monospace; resize: vertical; overflow-wrap: anywhere
 #weight-table .private-tag { color: var(--muted); font-weight: 400 }
 #tag-note { font-size: .86rem }
 #pages { margin-top: 16px }
+#live-table[hidden], #weight-table[hidden] { display: none }
 @media(max-width: 650px) {
+  #live-table thead { position: absolute; clip-path: inset(50%) }
+  #live-table, #live-table tbody, #live-table tr { display: block }
+  #live-table tr { padding: 10px; border-top: 1px solid var(--line) }
+  #live-table th, #live-table td { display: flex; justify-content: space-between; gap: 12px; padding: 3px; border: 0 }
+  #live-table td::before { content: attr(data-label); color: var(--muted); font-weight: 400 }
   #search-tag { width: 100% }
   #weight-table thead { position: absolute; clip-path: inset(50%) }
   #weight-table, #weight-table tbody, #weight-table tr { display: block }

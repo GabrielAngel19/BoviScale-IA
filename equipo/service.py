@@ -36,6 +36,11 @@ CREATE TABLE IF NOT EXISTS events (
   sequence INTEGER NOT NULL, animal TEXT, date TEXT, kg REAL, girth REAL, v1 BLOB, v2 BLOB,
   PRIMARY KEY(device_id, uuid)
 );
+CREATE TABLE IF NOT EXISTS live_status (
+  device_id TEXT PRIMARY KEY REFERENCES devices, session TEXT NOT NULL, phase TEXT NOT NULL,
+  animal TEXT NOT NULL, tag TEXT, date TEXT NOT NULL, kg REAL, girth REAL,
+  estimate REAL, model TEXT, updated INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS device_team ON devices(group_id);
 CREATE INDEX IF NOT EXISTS recent ON events(device_id, date DESC, sequence DESC);
 """
@@ -205,6 +210,21 @@ def create_app(db_path, admin_hash):
                 ORDER BY e.date DESC, e.sequence DESC""", (group,))
             return {"weights": [dict(row) for row in rows]}
 
+    @app.get("/api/admin/teams/<group>/live")
+    def live(group):
+        checked(group, UUID)
+        cutoff = int(time.time()) - 3600
+        with database(True) as db:
+            if not db.execute("SELECT 1 FROM teams WHERE group_id=?", (group,)).fetchone():
+                abort(404, "No se encontró el rancho.")
+            db.execute("DELETE FROM live_status WHERE updated<?", (cutoff,))
+            rows = db.execute("""
+                SELECT l.session,l.phase,l.animal,l.tag,l.date,l.kg,l.girth,l.estimate,l.model,
+                       l.updated,d.name AS device
+                FROM live_status l JOIN devices d USING(device_id)
+                WHERE d.group_id=? AND d.active=1 ORDER BY l.updated DESC""", (group,))
+            return {"activity": [dict(row) for row in rows]}
+
     @app.post("/api/admin/devices")
     def invite():
         data = obj("group_id", "name")
@@ -224,6 +244,7 @@ def create_app(db_path, admin_hash):
         with database(True) as db:
             if not db.execute("UPDATE devices SET active=0 WHERE device_id=?", (device,)).rowcount:
                 abort(404, "No se encontró el dispositivo.")
+            db.execute("DELETE FROM live_status WHERE device_id=?", (device,))
         return {"ok": True}
 
     @app.get("/api/admin/model/<group>")
@@ -287,6 +308,48 @@ def create_app(db_path, admin_hash):
                 db.execute("UPDATE teams SET report=?,model=?,version=?,updated=? WHERE group_id=?",
                            (json.dumps(report, allow_nan=False), model, version, int(time.time()), group))
         return {"uuid": uid, "revision": rev}
+
+    @app.post("/api/live")
+    def ingest_live():
+        with database(True) as db:
+            device, _ = authenticate(db)
+            data = request.get_json(silent=True)
+            if data == {"clear": True}:
+                db.execute("DELETE FROM live_status WHERE device_id=?", (device,))
+                return {"ok": True}
+            keys = ("session", "phase", "animal", "tag", "date", "kg", "girth", "estimate", "model")
+            if not isinstance(data, dict) or set(data) != set(keys):
+                abort(400, "Revisa los campos de actividad.")
+            session = checked(data["session"], UUID)
+            phase = data["phase"]
+            if phase not in ("estimating", "complete", "failed"):
+                abort(400, "Estado de estimación no válido.")
+            animal = checked(data["animal"], HEX)
+            tag = data["tag"]
+            if tag is not None and (not isinstance(tag, str) or not tag.strip() or len(tag) > 80
+                                    or any(ord(c) < 32 or 127 <= ord(c) <= 159 or 0xd800 <= ord(c) <= 0xdfff for c in tag)):
+                abort(422, "Arete inválido.")
+            try:
+                day = date.fromisoformat(data["date"]).isoformat()
+                kg, cm, estimate, model = data["kg"], data["girth"], data["estimate"], data["model"]
+                if (day != data["date"]
+                        or kg is not None and (type(kg) not in (int, float) or not 40 <= kg <= 1300)
+                        or cm is not None and (type(cm) not in (int, float) or not 70 <= cm <= 300)
+                        or estimate is not None and (type(estimate) not in (int, float) or not 40 <= estimate <= 1300)
+                        or model is not None and (not isinstance(model, str) or not 1 <= len(model) <= 80 or not model.isprintable())
+                        or phase == "complete" and (estimate is None or model is None)
+                        or phase != "complete" and (estimate is not None or model is not None)):
+                    raise ValueError
+            except (TypeError, ValueError, OverflowError):
+                abort(422, "Revisa la fecha y las medidas de la estimación.")
+            db.execute("""
+                INSERT INTO live_status VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(device_id) DO UPDATE SET session=excluded.session,phase=excluded.phase,
+                    animal=excluded.animal,tag=excluded.tag,date=excluded.date,kg=excluded.kg,
+                    girth=excluded.girth,estimate=excluded.estimate,model=excluded.model,updated=excluded.updated""",
+                       (device, session, phase, animal, tag.strip() if tag else None,
+                        day, kg, cm, estimate, model, int(time.time())))
+        return {"session": session, "phase": phase}
 
 
     return app

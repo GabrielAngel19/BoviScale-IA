@@ -5,7 +5,7 @@
   const dialog = $('create');
   const date = new Intl.DateTimeFormat('es-MX', {dateStyle: 'medium', timeStyle: 'short'});
   const number = new Intl.NumberFormat('es-MX', {minimumFractionDigits: 1, maximumFractionDigits: 1});
-  let key = '', teams = [], task = null, idleTimer;
+  let key = '', teams = [], task = null, idleTimer, liveTimer = null, liveController = null;
   const current = () => teams.find(team => team.group_id === $('team').value);
 
   function node(tag, text, css) {
@@ -31,6 +31,7 @@
   function logout() {
     clearTimeout(idleTimer);
     task?.abort();
+    stopLive();
     key = '';
     teams = [];
     clearWeights();
@@ -160,6 +161,73 @@
     $('weight-table').hidden = $('pages').hidden = $('tag-note').hidden = true;
   }
 
+  function stopLive() {
+    clearInterval(liveTimer);
+    liveTimer = null;
+    liveController?.abort();
+    liveController = null;
+    $('live-rows').replaceChildren();
+    $('live-table').hidden = true;
+    $('live-count').textContent = '';
+  }
+
+  function renderLive(activity) {
+    $('live-rows').replaceChildren();
+    const now = Date.now() / 1000;
+    for (const item of activity) {
+      const stale = now - item.updated > 90;
+      let state, css;
+      if (stale) [state, css] = ['Sin respuesta', 'live-stale'];
+      else if (item.phase === 'estimating') [state, css] = ['Estimando…', 'live-estimating'];
+      else if (item.phase === 'complete') [state, css] = ['Estimación lista', 'live-complete'];
+      else [state, css] = ['No terminó', 'live-failed'];
+      const values = [item.device, state, date.format(item.updated * 1000), item.tag || 'Arete oculto',
+        item.estimate == null ? '—' : quantity.format(item.estimate)+' kg',
+        item.kg == null ? '—' : quantity.format(item.kg)+' kg',
+        item.girth == null ? '—' : quantity.format(item.girth)+' cm', item.model || '—'];
+      const tr = node('tr');
+      values.forEach((value, index) => {
+        const cell = node('td', value);
+        cell.dataset.label = ['Teléfono','Estado','Actualizado','Arete','Estimación','Báscula','Perímetro','Método'][index];
+        if (index === 1) cell.className = css;
+        tr.append(cell);
+      });
+      $('live-rows').append(tr);
+    }
+    $('live-table').hidden = !activity.length;
+    $('live-count').textContent = activity.length
+      ? activity.length + (activity.length === 1 ? ' teléfono con actividad reciente.' : ' teléfonos con actividad reciente.')
+      : 'Sin estimaciones recientes. Los teléfonos vinculados aparecerán al iniciar una estimación con conexión.';
+  }
+
+  function pollLive(group) {
+    if (!key || liveController) return;
+    const controller = liveController = new AbortController();
+    fetch('/api/admin/teams/'+encodeURIComponent(group)+'/live', {
+      headers: {Authorization: 'Bearer '+key}, signal: controller.signal,
+      cache: 'no-store', mode: 'same-origin', credentials: 'omit', redirect: 'error',
+    }).then(async response => {
+      if (response.status === 401) {logout(); throw new Error();}
+      if (!response.ok) throw new Error();
+      return response.json();
+    }).then(result => {
+      if (key && current()?.group_id === group) renderLive(result.activity);
+    }).catch(() => {
+      if (key && !controller.signal.aborted && current()?.group_id === group) {
+        $('live-count').textContent = 'No se pudo actualizar la actividad; se intentará de nuevo.';
+      }
+    }).finally(() => {
+      if (liveController === controller) liveController = null;
+    });
+  }
+
+  function startLive(group) {
+    stopLive();
+    $('live-count').textContent = 'Buscando actividad reciente…';
+    pollLive(group);
+    liveTimer = setInterval(() => pollLive(group), 3000);
+  }
+
   function showWeights() {
     const query = $('search-tag').value.trim().toLowerCase();
     const found = query ? weights.filter(row => row.tag?.toLowerCase().includes(query)) : weights;
@@ -198,6 +266,7 @@
 
   async function render() {
     clearWeights();
+    stopLive();
     const team = current();
     $('welcome').hidden = !!team;
     $('dashboard').hidden = !team;
@@ -221,6 +290,7 @@
     $('candidate').hidden = report.n < 5;
     $('devices').replaceChildren(...devices.map(deviceRow));
     if (!devices.length) $('devices').append(node('li', 'Agrega el primer teléfono para generar su código.'));
+    startLive(team.group_id);
     $('weight-count').textContent = 'Consultando pesajes…';
     try {
       weights = (await api('teams/'+encodeURIComponent(team.group_id)+'/weights')).weights;

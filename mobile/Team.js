@@ -74,7 +74,7 @@ export function Team({ranch}) {
         <Button title={status.shareTags ? 'Ocultar aretes' : 'Compartir aretes'} secondary
           disabled={busy} icon={status.shareTags ? 'eye-off' : 'eye'}
           onPress={() => status.shareTags
-            ? ask('¿Ocultar aretes?', 'El servidor retirará los aretes de los pesajes vinculados de este teléfono al sincronizar. Se conservarán los pesos.', 'hide', 'Ocultar')
+          ? ask('¿Ocultar aretes?', 'El servidor retirará los aretes de los pesajes vinculados y de la actividad en vivo de este teléfono. Se conservarán los pesos.', 'hide', 'Ocultar')
             : ask('¿Compartir aretes de '+ranch+'?', 'El administrador podrá ver el arete original de los pesajes vinculados que conservas aquí y de los nuevos. Las fotos y capturas privadas quedan en el teléfono.', 'share', 'Compartir')}/>
         <Button title={status.paused ? 'Reanudar envíos' : 'Pausar envíos'} secondary
           icon={status.paused ? 'play' : 'pause'} disabled={busy}
@@ -83,8 +83,8 @@ export function Team({ranch}) {
     </>}
     <View style={s.card}>
       <Text style={s.sub}>Qué recibe el equipo</Text>
-      <Text style={s.hint}>Solo al vincularlo, cada pesaje nuevo comparte la fecha, el peso de báscula, el perímetro si lo anotaste, un identificador del bovino y datos numéricos de sus fotos.</Text>
-      <Text style={s.hint}>El arete original solo se envía si activas Compartir aretes. Las fotos y el nombre local del rancho permanecen aquí. Usa el mismo arete en todos los teléfonos del rancho.</Text>
+      <Text style={s.hint}>Al vincularlo, cada estimación con WiFi e internet se muestra en el panel: resultado, método, fecha, perímetro y peso de báscula si lo anotaste. La última actividad dura hasta una hora. No se envían fotos para esta vista.</Text>
+      <Text style={s.hint}>Los pesajes listos para entrenar también comparten datos numéricos de las fotos. El arete original solo se envía si activas Compartir aretes. Las fotos y el nombre local del rancho permanecen aquí. Usa el mismo arete en todos los teléfonos del rancho.</Text>
       <Text style={s.hint}>Desde cinco bovinos distintos con báscula, el servidor entrena un ajuste del rancho. El ajuste de este teléfono se controla en Entrenar.</Text>
       {status?.linked && <Button title="Desvincular teléfono" secondary icon="unlink" disabled={busy}
         onPress={() => ask('¿Desvincular '+ranch+'?', 'Se descartarán los envíos pendientes. El historial del teléfono y lo que ya recibió el servidor se conservarán. Un envío en curso podría completarse.', 'unlink', 'Desvincular')}/>}
