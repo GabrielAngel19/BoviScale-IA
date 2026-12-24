@@ -128,6 +128,17 @@ def create_app(db_path, admin_hash):
         db.executescript(SCHEMA)
         if "tag" not in {col[1] for col in db.execute("PRAGMA table_info(events)")}:
             db.execute("ALTER TABLE events ADD COLUMN tag TEXT")
+        db.execute("""
+            INSERT OR IGNORE INTO estimate_history
+            SELECT device_id,session,animal,tag,date,kg,girth,estimate,model,updated
+            FROM live_status
+            WHERE phase='complete' AND estimate IS NOT NULL AND model IS NOT NULL AND updated>=?
+        """, (int(time.time()) - 3600,))
+        db.execute("""
+            DELETE FROM estimate_history WHERE rowid IN (
+                SELECT h.rowid FROM estimate_history h JOIN devices d USING(device_id)
+                ORDER BY h.updated DESC LIMIT -1 OFFSET 1000)
+        """)
 
     @app.after_request
     def private(response):
