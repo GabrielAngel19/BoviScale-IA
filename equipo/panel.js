@@ -195,10 +195,11 @@
     for (const device of liveSessions.keys()) if (!currentDevices.has(device)) liveSessions.delete(device);
     for (const item of activity) {
       const device = item.device_id;
-      if (item.phase === 'complete') {
-        if (liveSessions.has(device) && liveSessions.get(device) !== item.session) newEstimate = true;
-        liveSessions.set(device, item.session);
+      const previous = liveSessions.get(device);
+      if (item.phase === 'complete' && (!previous || previous.session !== item.session || previous.phase !== 'complete')) {
+        newEstimate = true;
       }
+      liveSessions.set(device, {session: item.session, phase: item.phase});
       const stale = now - item.updated > 90;
       let state, css;
       if (stale) [state, css] = ['Sin respuesta', 'live-stale'];
