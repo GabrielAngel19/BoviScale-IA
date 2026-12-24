@@ -1,6 +1,6 @@
 # BoviScale Campo para Android
 
-**Versión 0.4.0 · Piloto de pruebas · Android 8.0 o superior (API 26)**
+**Versión 0.5.0 · Piloto de pruebas · Android 8.0 o superior (API 26)**
 
 Registra bovinos, estima el peso y entrena un ajuste propio para cada rancho desde el teléfono. Una vez instalada, la aplicación trabaja sin conexión y sin una PC. Usa una báscula para comprobar las estimaciones. La meta del piloto es que al menos 90 de cada 100 animales tengan un error de hasta ±10 %.
 
@@ -10,7 +10,11 @@ Registra bovinos, estima el peso y entrena un ajuste propio para cada rancho des
 
 Los aretes son privados hasta que el colaborador active **Equipo → Compartir aretes** en un rancho vinculado. Al confirmar, se sincronizan los aretes de los registros vinculados que sigan guardados en el teléfono. El panel muestra el arete, peso de báscula, fecha, perímetro si existe y el alias del teléfono de origen.
 
-Para retirar los aretes, toca **Ocultar aretes**. Al sincronizar, el servidor los borra de la tabla. Los pesajes y el ajuste del rancho se conservan. La opción requiere BoviScale Campo 0.4.0. Los registros enviados desde teléfonos con 0.3.0 no contienen el arete en el servidor, hasta que el colaborador los actualice y active el permiso.
+Para retirar los aretes, toca **Ocultar aretes**. Al sincronizar, el servidor los borra de la tabla. Los pesajes y el ajuste del rancho se conservan. La opción requiere BoviScale Campo 0.4.0 o posterior. Los registros enviados desde teléfonos con 0.3.0 no contienen el arete en el servidor, hasta que el colaborador los actualice y active el permiso.
+
+## Ver estimaciones en vivo
+
+En un rancho vinculado, cada estimación se envía al panel por HTTPS cuando el teléfono tiene WiFi con internet. El panel consulta la actividad cada 3 segundos y muestra estado, fecha, método, estimación y peso/perímetro si se registraron. El arete original se incluye solo si está activo **Compartir aretes**. No se suben fotos ni vectores para esta vista. Se conserva la última actividad de cada teléfono por hasta una hora. Sin WiFi, la estimación termina en el teléfono; esta vista no se guarda para enviar después.
 
 ## Preparar los teléfonos del equipo
 

@@ -1,8 +1,8 @@
-# Equipo de campo · BoviScale 0.4.0
+# Equipo de campo · BoviScale 0.5.0
 
 [Panel privado](https://boviscale-equipo-production.up.railway.app/) · [APK de pruebas para Android ARM](https://raw.githubusercontent.com/GabrielAngel19/BoviScale-IA/main/mobile/downloads/BoviScale-Campo.apk) · [Guía del teléfono](../mobile/README.md)
 
-Cada teléfono estima peso y guarda fotos y pesajes aunque no haya internet y la PC esté apagada. Antes de salir a campo se necesita conexión para instalar la app y vincular cada rancho. Después, la conexión solo es necesaria para enviar los cambios. El servidor trabaja con independencia del servidor de descarga WiFi de la PC.
+Cada teléfono estima peso y guarda fotos y pesajes aunque no haya internet y la PC esté apagada. Cuando está vinculado y tiene WiFi con internet, cada estimación se refleja en el panel en unos segundos. Antes de salir a campo se necesita conexión para instalar la app y vincular cada rancho. El servidor trabaja con independencia del servidor de descarga WiFi de la PC.
 
 ## Puesta en marcha
 
@@ -18,7 +18,8 @@ Cada teléfono estima peso y guarda fotos y pesajes aunque no haya internet y la
 
 - Al actualizar desde 0.2.0 se conserva la base SQLite. Los registros anteriores y las capturas sin vincular quedan fuera de la cola aunque se editen después.
 - La captura, su identificador aleatorio y las revisiones se guardan en una transacción. Solo se envían capturas con peso real de báscula entre 40 y 1300 kg. El trabajo de [Android](https://developer.android.com/reference/android/app/job/JobInfo.Builder) requiere red, se conserva al reiniciar y aplica reintentos. La batería, el modo de datos y una detención forzada pueden retrasarlo. Abre la app y pulsa **Solicitar envío** para volver a programarlo.
-- La app envía por HTTPS la fecha, peso, perímetro opcional, identificador del registro, revisión, versión del extractor y uno o dos vectores de 1280 valores. El arete se normaliza y se sustituye por un identificador HMAC propio del grupo. El nombre local, las fotos originales, las estimaciones, el ZIP y el ajuste del teléfono no se envían. Los vectores y los identificadores derivados siguen siendo privados.
+- Al calcular una estimación, la app envía por HTTPS y solo por WiFi validada su estado, fecha, peso estimado, método, perímetro y peso de báscula si se anotaron. El arete original solo se incluye si el colaborador activó **Compartir aretes**; en caso contrario viaja un HMAC propio del grupo. Se conserva solo la última actividad de cada teléfono durante una hora y no se envían fotos ni vectores en este flujo. Sin WiFi, la actividad no se pone en cola.
+- Los pesajes listos para entrenar se envían por HTTPS con fecha, peso real, perímetro opcional, identificador del registro, revisión, versión del extractor y uno o dos vectores de 1280 valores. El arete se sustituye por un HMAC propio del grupo salvo que el colaborador autorice compartirlo. Las fotos originales, el ZIP y el ajuste del teléfono permanecen locales. Los vectores y los identificadores derivados siguen siendo privados.
 - El código y el material de vinculación se cifran con una clave de [Android Keystore](https://developer.android.com/privacy-and-security/keystore). El servidor conserva la huella de cada código y lo vincula a un identificador aleatorio de instalación. No incluye la clave de administración en la app. No hay acceso de lectura a los datos de otros colaboradores desde los teléfonos.
 - El servidor confirma el UUID y revisión solo al completar la transacción del pesaje, informe y modelo. Las revisiones atrasadas no sobrescriben las nuevas. Una baja retira los datos del registro y conserva el identificador y la revisión para evitar que reaparezca por reintentos.
 - Los datos del volumen se conservan entre despliegues. El modelo privado contiene vectores derivados de animales. No lo publiques en GitHub. No hay caducidad automática de pesajes ni copia externa configurada por este cambio. Vigila el espacio y organiza respaldos privados antes de la campaña.
@@ -28,6 +29,10 @@ Cada teléfono estima peso y guarda fotos y pesajes aunque no haya internet y la
 El panel lista los pesajes enviados por cada grupo y permite buscar por arete compartido. El administrador ve fecha, peso real, perímetro y alias del teléfono. Los grupos quedan aislados y los registros borrados se retiran del listado. Los aretes autorizados se guardan en la base persistente de acceso restringido del servidor y se muestran solo en el panel con acceso de administración. En la primera apertura, la migración existente añade la columna privada sin alterar los datos ni el informe de entrenamiento.
 
 Un código antiguo de Android no comparte el arete. Para usar esta opción, actualiza el teléfono a 0.4.0 o posterior y deja que termine la sincronización. En la app el colaborador puede retirar el arete con **Ocultar aretes**.
+
+## Actividad en vivo
+
+Con el panel abierto, el administrador consulta el rancho seleccionado cada 3 segundos. La vista muestra una fila por teléfono con su estado, hora, arete autorizado, estimación, peso de báscula, perímetro y método. El estado **Estimando…** aparece antes de terminar la inferencia; al finalizar se actualiza con el resultado. Una fila se elimina al revocar el teléfono y caduca tras una hora. La actividad no modifica ni reentrena el modelo central; el pesaje se procesa por la cola normal de sincronización.
 
 ## Entrenamiento e interpretación
 
@@ -63,4 +68,4 @@ print(sha256(key.encode()).hexdigest())
 PY
 ```
 
-El despliegue de Equipo está fijado a una revisión concreta. Antes de actualizarlo, comprueba el volumen, las pruebas y los cambios propuestos. Tras fusionar esta versión, el enlace del panel apunta al APK firmado de la versión 0.4.0 en la rama principal.
+El despliegue de Equipo está fijado a una revisión concreta. Antes de actualizarlo, comprueba el volumen, las pruebas y los cambios propuestos. Tras fusionar esta versión, el enlace del panel apunta al APK firmado de la versión 0.5.0 en la rama principal.

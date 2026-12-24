@@ -1,6 +1,6 @@
 # BoviScale Campo para Android
 
-**[Descargar BoviScale Campo 0.4.0 · APK firmado · 34,2 MB](https://raw.githubusercontent.com/GabrielAngel19/BoviScale-IA/main/mobile/downloads/BoviScale-Campo.apk)**
+**[Descargar BoviScale Campo 0.5.0 · APK firmado · 34,2 MB](https://raw.githubusercontent.com/GabrielAngel19/BoviScale-IA/main/mobile/downloads/BoviScale-Campo.apk)**
 
 Versión de pruebas para teléfonos ARM de 32 o 64 bits con Android 8 o superior.
 

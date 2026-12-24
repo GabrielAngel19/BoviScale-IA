@@ -2,6 +2,9 @@ package mx.boviscale.campo;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
@@ -17,6 +20,9 @@ import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.Mac;
@@ -31,6 +37,12 @@ final class TeamSync {
     private static final String ALIAS = "campo-equipo-v1";
     private static final String OFFLINE = "No se recibió confirmación. Se reintentará con conexión.";
     private static final String DENIED = "Acceso rechazado. Revisa el código con el administrador.";
+    private static final ThreadPoolExecutor ACTIVITY = new ThreadPoolExecutor(1, 1, 0,
+            TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(8), job -> {
+                Thread thread = new Thread(job, "campo-actividad-en-vivo");
+                thread.setDaemon(true);
+                return thread;
+            }, new ThreadPoolExecutor.DiscardOldestPolicy());
 
     private static final class Denied extends IOException {
         Denied() { super(DENIED); }
@@ -71,6 +83,16 @@ final class TeamSync {
         cipher.updateAAD(identity(team.ranch, team.groupId, team.deviceId));
         return new JSONObject(new String(cipher.doFinal(team.secret, 12, team.secret.length - 12),
                 StandardCharsets.UTF_8));
+    }
+
+    private static boolean internet(Context context, boolean wifiOnly) {
+        ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
+        if (manager == null) return false;
+        Network network = manager.getActiveNetwork();
+        NetworkCapabilities caps = network == null ? null : manager.getNetworkCapabilities(network);
+        return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                && (!wifiOnly || caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI));
     }
 
     private static JSONObject post(String path, JSONObject body, JSONObject secret) throws Exception {
@@ -140,6 +162,57 @@ final class TeamSync {
         StringBuilder value = new StringBuilder();
         for (byte b : raw) value.append(String.format(Locale.ROOT, "%02x", b & 255));
         return value.toString();
+    }
+
+    /** Envíos breves en segundo plano; los errores de red nunca detienen una estimación local. */
+    static void activity(Context app, FieldStore.Team team, String session, String phase,
+                         String tag, String day, double kg, double girth,
+                         Double estimate, String model) {
+        if (team == null || team.paused) return;
+        try {
+            ACTIVITY.execute(() -> {
+                try {
+                    if (!internet(app, true)) return;
+                    try (FieldStore store = new FieldStore(app)) {
+                        FieldStore.Team current = store.team(team.ranch);
+                        if (current == null || current.paused || !team.deviceId.equals(current.deviceId)
+                                || !team.groupId.equals(current.groupId)) return;
+                        JSONObject secret = decrypt(current);
+                        JSONObject payload = new JSONObject()
+                                .put("session", session).put("phase", phase)
+                                .put("animal", animal(secret.getString("salt"), tag))
+                                .put("tag", current.shareTags ? tag : JSONObject.NULL)
+                                .put("date", day)
+                                .put("kg", kg == 0 ? JSONObject.NULL : kg)
+                                .put("girth", girth == 0 ? JSONObject.NULL : girth)
+                                .put("estimate", estimate == null ? JSONObject.NULL : estimate)
+                                .put("model", model == null ? JSONObject.NULL : model);
+                        post("/api/live", payload, secret);
+                    }
+                } catch (Exception ignored) {
+                    // Las estimaciones locales y la cola de báscula funcionan sin telemetría.
+                }
+            });
+        } catch (RuntimeException ignored) {
+            // Una cola ocupada no interrumpe la captura.
+        }
+    }
+
+    /** Al pausar, ocultar aretes o desvincular, pide retirar la última vista en vivo. */
+    static void clearActivity(Context app, FieldStore.Team team) {
+        if (team == null) return;
+        try {
+            ACTIVITY.execute(() -> {
+                try {
+                    if (!internet(app, false)) return;
+                    post("/api/live", new JSONObject().put("clear", true), decrypt(team));
+                } catch (Exception ignored) {
+                    // La vista caduca en el servidor aunque no llegue este aviso.
+                }
+            });
+        } catch (RuntimeException ignored) {
+            // La operación local no depende del panel.
+        }
     }
 
     private static JSONObject body(FieldStore.Event e, JSONObject secret) throws Exception {

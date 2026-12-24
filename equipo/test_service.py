@@ -112,6 +112,32 @@ class ServiceTest(unittest.TestCase):
         self.submit(phone, delete(row, 5))
         self.assertEqual(history(), [])
 
+    def test_live_activity_is_authenticated_ephemeral_and_group_scoped(self):
+        phone = self.issue()
+        linked = self.link(phone)
+        path = TEAMS + "/" + self.group + "/live"
+        session = str(uuid4())
+        row = dict(session=session, phase="estimating", animal=f"{7:064x}", tag=None,
+                   date="2026-01-02", kg=None, girth=180.0, estimate=None, model=None)
+        self.assertEqual(self.client.post("/api/live", json=row).status_code, 401)
+        self.assertEqual(self.client.post("/api/live", headers=phone, json=row).status_code, 200)
+        live = self.client.get(path, headers=self.admin).json["activity"]
+        self.assertEqual(live[0]["phase"], "estimating")
+        self.assertEqual(live[0]["device"], "Móvil A")
+        self.assertIsNone(live[0]["tag"])
+        self.assertNotIn("photo", live[0])
+        done = dict(row, phase="complete", tag="0042", kg=420.0, estimate=397.4, model="Fotos V1")
+        self.assertEqual(self.client.post("/api/live", headers=phone, json=done).status_code, 200)
+        live = self.client.get(path, headers=self.admin).json["activity"]
+        self.assertEqual((live[0]["tag"], live[0]["estimate"], live[0]["kg"]), ("0042", 397.4, 420.0))
+        other = self.admin_post(TEAMS, name="Otro")['group_id']
+        self.assertEqual(self.client.get(TEAMS+"/"+other+"/live", headers=self.admin).json["activity"], [])
+        self.assertEqual(self.client.post("/api/live", headers=phone, json={"clear": True}).status_code, 200)
+        self.assertEqual(self.client.get(path, headers=self.admin).json["activity"], [])
+        self.client.post("/api/live", headers=phone, json=row)
+        self.admin_post(REVOKE, device_id=linked["device_id"])
+        self.assertEqual(self.client.get(path, headers=self.admin).json["activity"], [])
+
     def test_authorization_pairing_restart_and_revocation(self):
         self.assertEqual(self.client.get("/healthz").status_code, 200)
         phone = self.issue()

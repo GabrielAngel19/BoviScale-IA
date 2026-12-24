@@ -80,6 +80,17 @@
             <div><dt>Accesos activados</dt><dd id="linked"></dd></div>
           </dl>
         </div>
+        <section class="card live" aria-labelledby="live-title">
+          <div class="row">
+            <h2 id="live-title">Actividad en vivo</h2>
+            <small>Actualiza cada 3 segundos</small>
+          </div>
+          <small id="live-count" role="status">Esperando actividad…</small>
+          <table id="live-table" aria-labelledby="live-title" hidden>
+            <thead><tr><th>Teléfono</th><th>Estado</th><th>Actualizado</th><th>Arete</th><th>Estimación</th><th>Báscula</th><th>Perímetro</th><th>Método</th></tr></thead>
+            <tbody id="live-rows"></tbody>
+          </table>
+        </section>
         <section class="card weights" aria-labelledby="history-title">
           <div class="row">
             <h2 id="history-title">Historial de pesajes</h2>
@@ -122,7 +133,7 @@
           </section>
         </div>
       </div>
-      <footer>Cada pesaje autorizado incluye fecha, peso de báscula, perímetro si se anotó, un identificador del bovino y datos numéricos de sus fotos. El arete original solo se muestra si se autorizó en el teléfono. Las fotos y las pruebas privadas permanecen en el dispositivo.</footer>
+      <footer>Las estimaciones en vivo se consultan mientras el panel está abierto y caducan tras una hora. Se envían por HTTPS solo desde teléfonos vinculados; no incluyen fotos. El arete original solo se muestra si se autorizó en el teléfono. Las pruebas y fotos originales permanecen en el dispositivo.</footer>
       <span id="status" role="status"></span>
     </section>
   </main>

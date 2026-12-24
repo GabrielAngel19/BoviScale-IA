@@ -213,6 +213,7 @@ public final class CampoModule extends ReactContextBaseJavaModule {
     @ReactMethod public void manageTeam(String ranch, String action, Promise promise) {
         submit(promise, () -> {
             String name = active(ranch);
+            FieldStore.Team previous = store.team(name);
             switch (action) {
                 case "pause": store.pauseTeam(name, true); break;
                 case "resume": store.pauseTeam(name, false); break;
@@ -221,6 +222,9 @@ public final class CampoModule extends ReactContextBaseJavaModule {
                 case "hide": store.shareTags(name, false); break;
                 case "send": break;
                 default: throw new IllegalArgumentException("Acción no disponible.");
+            }
+            if (action.equals("pause") || action.equals("unlink") || action.equals("hide")) {
+                TeamSync.clearActivity(app, previous);
             }
             if (!TeamJob.schedule(app, store, action.equals("send")) && action.equals("send")) {
                 throw new IOException("Android no pudo programar el envío. Conservamos tus pendientes.");
@@ -299,26 +303,36 @@ public final class CampoModule extends ReactContextBaseJavaModule {
             if (!left.isFile() && !right.isFile()) throw new IllegalArgumentException("Agrega al menos una foto.");
             File first = left.isFile() ? left : right;
             File second = left.isFile() && right.isFile() ? right : null;
-            if (vision == null) vision = new Vision(app);
-            float[] a = vision.encode(first), b = second == null ? null : vision.encode(second);
-            if (b != null && Arrays.equals(a, b)) throw new IllegalArgumentException("Las dos vistas son idénticas.");
-            File file = modelFile(name);
-            Trainer.Model local = file.isFile() ? Trainer.load(file) : null;
-            boolean trained = local != null && (girth == 0 || local.girthN >= Trainer.MIN);
-            boolean seen = trained && local.contains(animal);
-            String label = girth > 0 ? (trained ? "Cinta local" : "Cinta general")
-                    : (trained ? "Fotos locales" : "Fotos V1");
-            if (seen) label += " · ya entrenado";
-            double estimate = trained ? local.predict(a, b, girth)
-                    : girth > 0 ? Trainer.tapeBaseline(girth) : vision.predict(a, b);
-            store.add(name, animal, LocalDate.now().toString(), kg, girth, estimate, label, first, second, a, b);
-            TeamJob.schedule(app, store, false);
-            clearDraft();
-            WritableMap result = Arguments.createMap();
-            result.putDouble("estimated", estimate);
-            result.putString("model", label);
-            result.putBoolean("seen", seen);
-            return result;
+            String day = LocalDate.now().toString();
+            String session = UUID.randomUUID().toString();
+            FieldStore.Team linked = store.team(name);
+            TeamSync.activity(app, linked, session, "estimating", animal, day, kg, girth, null, null);
+            try {
+                if (vision == null) vision = new Vision(app);
+                float[] a = vision.encode(first), b = second == null ? null : vision.encode(second);
+                if (b != null && Arrays.equals(a, b)) throw new IllegalArgumentException("Las dos vistas son idénticas.");
+                File file = modelFile(name);
+                Trainer.Model local = file.isFile() ? Trainer.load(file) : null;
+                boolean trained = local != null && (girth == 0 || local.girthN >= Trainer.MIN);
+                boolean seen = trained && local.contains(animal);
+                String label = girth > 0 ? (trained ? "Cinta local" : "Cinta general")
+                        : (trained ? "Fotos locales" : "Fotos V1");
+                if (seen) label += " · ya entrenado";
+                double estimate = trained ? local.predict(a, b, girth)
+                        : girth > 0 ? Trainer.tapeBaseline(girth) : vision.predict(a, b);
+                store.add(name, animal, day, kg, girth, estimate, label, first, second, a, b);
+                TeamJob.schedule(app, store, false);
+                clearDraft();
+                TeamSync.activity(app, linked, session, "complete", animal, day, kg, girth, estimate, label);
+                WritableMap result = Arguments.createMap();
+                result.putDouble("estimated", estimate);
+                result.putString("model", label);
+                result.putBoolean("seen", seen);
+                return result;
+            } catch (Exception | LinkageError | OutOfMemoryError failure) {
+                TeamSync.activity(app, linked, session, "failed", animal, day, kg, girth, null, null);
+                throw failure;
+            }
         });
     }
 
