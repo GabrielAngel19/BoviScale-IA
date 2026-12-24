@@ -34,7 +34,7 @@ public final class FieldStore extends SQLiteOpenHelper {
     private final File photos;
 
     public FieldStore(Context context) {
-        super(context.getApplicationContext(), "field.db", null, 2);
+        super(context.getApplicationContext(), "field.db", null, 3);
         photos = new File(context.getFilesDir(), "field-photos");
     }
 
@@ -53,11 +53,30 @@ public final class FieldStore extends SQLiteOpenHelper {
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if (oldVersion != 1 || newVersion != 2) {
-            throw new IllegalStateException("Falta la migración del historial local.");
+        if (oldVersion == 1) createTeamTables(db);
+        else if (oldVersion == 2) addSharing(db);
+        else throw new IllegalStateException("Falta la migración del historial local.");
+    }
+
+    private static void addSharing(SQLiteDatabase db) {
+        db.execSQL("ALTER TABLE teams ADD COLUMN share_tags INTEGER NOT NULL DEFAULT 0");
+    }
+
+    public synchronized void shareTags(String ranch, boolean enabled) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            Team t = team(ranch);
+            if (t == null) throw new IllegalArgumentException("Vincula primero el rancho.");
+            if (enabled != t.shareTags) {
+                db.execSQL("UPDATE teams SET share_tags=? WHERE id=?", new Object[]{enabled ? 1 : 0, t.id});
+                db.execSQL("UPDATE team_queue SET revision=revision+1,pending=1 "
+                        + "WHERE team_id=? AND removed=0 AND revision>0", new Object[]{t.id});
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
         }
-        // Ninguna captura anterior adquiere vínculo, ni al corregir un peso después.
-        createTeamTables(db);
     }
 
     private static void createTeamTables(SQLiteDatabase db) {
@@ -68,6 +87,7 @@ public final class FieldStore extends SQLiteOpenHelper {
                 + "secret BLOB NOT NULL,group_id TEXT NOT NULL,device_id TEXT NOT NULL,"
                 + "paused INTEGER NOT NULL DEFAULT 0,last_ok INTEGER NOT NULL DEFAULT 0,"
                 + "error TEXT NOT NULL DEFAULT '',UNIQUE(origin,device_id))");
+        addSharing(db);
         // Una fila por captura asociada. Revisión 0 espera báscula. Las revisiones
         // intermedias sin enviar se sustituyen por la última. No se duplican vectores.
         // capture_id sobrevive al borrado local para confirmar la baja remota.
@@ -91,7 +111,7 @@ public final class FieldStore extends SQLiteOpenHelper {
         private final long id;
         public final String ranch, origin, groupId, deviceId, error;
         public final byte[] secret;
-        public final boolean paused;
+        public final boolean paused, shareTags;
         public final int pending;
         public final long lastSuccess;
 
@@ -106,16 +126,19 @@ public final class FieldStore extends SQLiteOpenHelper {
             lastSuccess = c.getLong(7);
             error = c.getString(8);
             pending = c.getInt(9);
+            shareTags = c.getInt(10) != 0;
         }
     }
 
     public static final class Event {
         public final String uuid, op, tag, date;
+        public final boolean shareTags;
         public final int revision;
         public final double kg, girth;
         public final byte[] vector1, vector2;
 
         private Event(Cursor c) {
+            shareTags = c.getInt(9) != 0;
             uuid = c.getString(0);
             revision = c.getInt(1);
             boolean removed = c.getInt(2) != 0;
@@ -159,7 +182,7 @@ public final class FieldStore extends SQLiteOpenHelper {
     }
 
     private static final String TEAM_STATUS = "SELECT id,ranch,origin,secret,group_id,device_id,"
-            + "paused,last_ok,error,(SELECT COUNT(*) FROM team_queue WHERE team_id=teams.id AND pending=1) "
+            + "paused,last_ok,error,(SELECT COUNT(*) FROM team_queue WHERE team_id=teams.id AND pending=1),share_tags "
             + "FROM teams ";
 
     public synchronized Team team(String ranch) {
@@ -185,7 +208,7 @@ public final class FieldStore extends SQLiteOpenHelper {
 
     /** Tomar un evento no lo consume. Solo la confirmación de esa revisión lo retira. */
     public synchronized Event nextEvent(Team team) {
-        String sql = "SELECT q.uuid,q.revision,q.removed,c.tag,c.captured_on,c.kg,c.girth,c.vector1,c.vector2 "
+        String sql = "SELECT q.uuid,q.revision,q.removed,c.tag,c.captured_on,c.kg,c.girth,c.vector1,c.vector2,t.share_tags "
                 + "FROM team_queue q JOIN teams t ON q.team_id=t.id "
                 + "LEFT JOIN captures c ON c.id=q.capture_id AND c.ranch_key=t.ranch_key "
                 + "WHERE q.team_id=? AND t.paused=0 AND q.pending=1 AND (q.removed=1 OR c.kg IS NOT NULL) "

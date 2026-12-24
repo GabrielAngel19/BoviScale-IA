@@ -70,6 +70,12 @@ export function Team({ranch}) {
           {!!(status.error || message) && <Text style={s.hint}>{status.error || message}</Text>}
           <Button title="Solicitar envío" icon="refresh-cw" onPress={() => change('send')} disabled={busy}/>
         </>}
+        <Text style={s.label}>{status.shareTags ? 'Aretes visibles para el administrador' : 'Aretes privados'}</Text>
+        <Button title={status.shareTags ? 'Ocultar aretes' : 'Compartir aretes'} secondary
+          disabled={busy} icon={status.shareTags ? 'eye-off' : 'eye'}
+          onPress={() => status.shareTags
+            ? ask('¿Ocultar aretes?', 'El servidor retirará los aretes de los pesajes vinculados de este teléfono al sincronizar. Se conservarán los pesos.', 'hide', 'Ocultar')
+            : ask('¿Compartir aretes de '+ranch+'?', 'El administrador podrá ver el arete original de los pesajes vinculados que conservas aquí y de los nuevos. Las fotos y capturas privadas quedan en el teléfono.', 'share', 'Compartir')}/>
         <Button title={status.paused ? 'Reanudar envíos' : 'Pausar envíos'} secondary
           icon={status.paused ? 'play' : 'pause'} disabled={busy}
           onPress={() => change(status.paused ? 'resume' : 'pause')}/>
@@ -78,7 +84,7 @@ export function Team({ranch}) {
     <View style={s.card}>
       <Text style={s.sub}>Qué recibe el equipo</Text>
       <Text style={s.hint}>Solo al vincularlo, cada pesaje nuevo comparte la fecha, el peso de báscula, el perímetro si lo anotaste, un identificador del bovino y datos numéricos de sus fotos.</Text>
-      <Text style={s.hint}>Las fotos, el nombre local del rancho y los aretes originales permanecen aquí. Usa el mismo arete en todos los teléfonos del rancho.</Text>
+      <Text style={s.hint}>El arete original solo se envía si activas Compartir aretes. Las fotos y el nombre local del rancho permanecen aquí. Usa el mismo arete en todos los teléfonos del rancho.</Text>
       <Text style={s.hint}>Desde cinco bovinos distintos con báscula, el servidor entrena un ajuste del rancho. El ajuste de este teléfono se controla en Entrenar.</Text>
       {status?.linked && <Button title="Desvincular teléfono" secondary icon="unlink" disabled={busy}
         onPress={() => ask('¿Desvincular '+ranch+'?', 'Se descartarán los envíos pendientes. El historial del teléfono y lo que ya recibió el servidor se conservarán. Un envío en curso podría completarse.', 'unlink', 'Desvincular')}/>}

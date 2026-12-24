@@ -191,6 +191,7 @@ public final class CampoModule extends ReactContextBaseJavaModule {
             WritableMap status = Arguments.createMap();
             status.putBoolean("linked", team != null);
             if (team != null) {
+                status.putBoolean("shareTags", team.shareTags);
                 status.putBoolean("paused", team.paused);
                 status.putInt("pending", team.pending);
                 status.putDouble("lastSuccess", team.lastSuccess);
@@ -216,6 +217,8 @@ public final class CampoModule extends ReactContextBaseJavaModule {
                 case "pause": store.pauseTeam(name, true); break;
                 case "resume": store.pauseTeam(name, false); break;
                 case "unlink": store.unlinkTeam(name); break;
+                case "share": store.shareTags(name, true); break;
+                case "hide": store.shareTags(name, false); break;
                 case "send": break;
                 default: throw new IllegalArgumentException("Acción no disponible.");
             }

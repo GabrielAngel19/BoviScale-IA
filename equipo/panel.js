@@ -33,6 +33,7 @@
     task?.abort();
     key = '';
     teams = [];
+    clearWeights();
     $('key').value = '';
     dialog.close();
     clearDialog();
@@ -146,7 +147,57 @@
     return item;
   }
 
-  function render() {
+  let weights = [], page = 0;
+  const pageSize = 15;
+  const quantity = new Intl.NumberFormat('es-MX', {maximumFractionDigits: 3});
+
+  function clearWeights() {
+    weights = [];
+    page = 0;
+    $('search-tag').value = '';
+    $('weight-rows').replaceChildren();
+    $('weight-count').textContent = '';
+    $('weight-table').hidden = $('pages').hidden = $('tag-note').hidden = true;
+  }
+
+  function showWeights() {
+    const query = $('search-tag').value.trim().toLowerCase();
+    const found = query ? weights.filter(row => row.tag?.toLowerCase().includes(query)) : weights;
+    const start = page * pageSize;
+    const rows = found.slice(start, start + pageSize);
+    $('weight-rows').replaceChildren();
+    for (const item of rows) {
+      const tr = node('tr');
+      const tag = node('th', item.tag || 'Sin compartir');
+      tag.scope = 'row';
+      if (!item.tag) tag.className = 'private-tag';
+      tr.append(tag);
+      const values = [quantity.format(item.kg)+' kg', item.date.split('-').reverse().join('/'),
+        item.girth == null ? '—' : quantity.format(item.girth)+' cm', item.device];
+      values.forEach((value, i) => {
+        const cell = node('td', value);
+        cell.dataset.label = ['Báscula','Fecha','Perímetro','Teléfono'][i];
+        tr.append(cell);
+      });
+      $('weight-rows').append(tr);
+    }
+    $('weight-table').hidden = !found.length;
+    $('weight-count').textContent = found.length
+      ? (start+1)+'–'+(start+rows.length)+' de '+found.length+' · '+current().name
+      : query ? 'No se encontraron pesajes con ese arete.' : 'Este rancho aún no tiene pesajes sincronizados.';
+    $('tag-note').hidden = !weights.some(item => !item.tag);
+    $('pages').hidden = found.length <= pageSize;
+    $('previous').hidden = page === 0;
+    $('next').hidden = start + pageSize >= found.length;
+    $('page').textContent = 'Página '+(page+1)+' de '+Math.ceil(found.length/pageSize);
+  }
+
+  $('search-tag').oninput = () => {page = 0; showWeights();};
+  $('previous').onclick = () => {page--; showWeights();};
+  $('next').onclick = () => {page++; showWeights();};
+
+  async function render() {
+    clearWeights();
     const team = current();
     $('welcome').hidden = !!team;
     $('dashboard').hidden = !team;
@@ -170,13 +221,21 @@
     $('candidate').hidden = report.n < 5;
     $('devices').replaceChildren(...devices.map(deviceRow));
     if (!devices.length) $('devices').append(node('li', 'Agrega el primer teléfono para generar su código.'));
+    $('weight-count').textContent = 'Consultando pesajes…';
+    try {
+      weights = (await api('teams/'+encodeURIComponent(team.group_id)+'/weights')).weights;
+      showWeights();
+    } catch (error) {
+      if (key) $('weight-count').textContent = 'No se pudo cargar el historial. Pulsa Actualizar.';
+      throw error;
+    }
   }
 
   async function refresh(selected = $('team').value) {
     teams = (await api('teams')).teams;
     $('team').replaceChildren(...teams.map(team => new Option(team.name, team.group_id)));
     if (teams.some(team => team.group_id === selected)) $('team').value = selected;
-    render();
+    await render();
     $('status').textContent = 'Panel actualizado a las ' + new Date().toLocaleTimeString('es-MX');
   }
 
@@ -250,7 +309,7 @@
       $('session').hidden = $('workspace').hidden = false;
     });
   };
-  $('team').onchange = render;
+  $('team').onchange = () => run(render);
   $('refresh').onclick = () => run(() => refresh());
   $('logout').onclick = logout;
   $('add-team').onclick = () => openForm(false);

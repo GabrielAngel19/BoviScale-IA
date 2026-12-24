@@ -1,6 +1,6 @@
-# Equipo de campo · BoviScale 0.3.0
+# Equipo de campo · BoviScale 0.4.0
 
-[Panel privado](https://boviscale-equipo-production.up.railway.app/) · [APK de pruebas para Android ARM](https://raw.githubusercontent.com/GabrielAngel19/BoviScale-IA/41beb2ef389b46f9e6dff1cd8db55087f450c4aa/mobile/downloads/BoviScale-Campo.apk) · [Guía del teléfono](../mobile/README.md)
+[Panel privado](https://boviscale-equipo-production.up.railway.app/) · [APK de pruebas para Android ARM](https://raw.githubusercontent.com/GabrielAngel19/BoviScale-IA/main/mobile/downloads/BoviScale-Campo.apk) · [Guía del teléfono](../mobile/README.md)
 
 Cada teléfono estima peso y guarda fotos y pesajes aunque no haya internet y la PC esté apagada. Antes de salir a campo se necesita conexión para instalar la app y vincular cada rancho. Después, la conexión solo es necesaria para enviar los cambios. El servidor trabaja con independencia del servidor de descarga WiFi de la PC.
 
@@ -22,6 +22,12 @@ Cada teléfono estima peso y guarda fotos y pesajes aunque no haya internet y la
 - El código y el material de vinculación se cifran con una clave de [Android Keystore](https://developer.android.com/privacy-and-security/keystore). El servidor conserva la huella de cada código y lo vincula a un identificador aleatorio de instalación. No incluye la clave de administración en la app. No hay acceso de lectura a los datos de otros colaboradores desde los teléfonos.
 - El servidor confirma el UUID y revisión solo al completar la transacción del pesaje, informe y modelo. Las revisiones atrasadas no sobrescriben las nuevas. Una baja retira los datos del registro y conserva el identificador y la revisión para evitar que reaparezca por reintentos.
 - Los datos del volumen se conservan entre despliegues. El modelo privado contiene vectores derivados de animales. No lo publiques en GitHub. No hay caducidad automática de pesajes ni copia externa configurada por este cambio. Vigila el espacio y organiza respaldos privados antes de la campaña.
+
+## Historial de aretes y pesajes
+
+El panel lista los pesajes enviados por cada grupo y permite buscar por arete compartido. El administrador ve fecha, peso real, perímetro y alias del teléfono. Los grupos quedan aislados y los registros borrados se retiran del listado. Los aretes autorizados se guardan en la base persistente de acceso restringido del servidor y se muestran solo en el panel con acceso de administración. En la primera apertura, la migración existente añade la columna privada sin alterar los datos ni el informe de entrenamiento.
+
+Un código antiguo de Android no comparte el arete. Para usar esta opción, actualiza el teléfono a 0.4.0 o posterior y deja que termine la sincronización. En la app el colaborador puede retirar el arete con **Ocultar aretes**.
 
 ## Entrenamiento e interpretación
 
@@ -57,4 +63,4 @@ print(sha256(key.encode()).hexdigest())
 PY
 ```
 
-El despliegue de Equipo está fijado a una revisión concreta. Antes de actualizarlo, comprueba el volumen, las pruebas y los cambios propuestos. El enlace de descarga está fijado al APK firmado de la versión 0.3.0.
+El despliegue de Equipo está fijado a una revisión concreta. Antes de actualizarlo, comprueba el volumen, las pruebas y los cambios propuestos. Tras fusionar esta versión, el enlace del panel apunta al APK firmado de la versión 0.4.0 en la rama principal.
