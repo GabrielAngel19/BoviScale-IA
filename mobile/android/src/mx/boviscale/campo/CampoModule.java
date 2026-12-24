@@ -224,7 +224,7 @@ public final class CampoModule extends ReactContextBaseJavaModule {
                 default: throw new IllegalArgumentException("Acción no disponible.");
             }
             if (action.equals("pause") || action.equals("unlink") || action.equals("hide")) {
-                TeamSync.clearActivity(app, previous);
+                TeamSync.clearActivity(app, previous, action.equals("hide"));
             }
             if (!TeamJob.schedule(app, store, action.equals("send")) && action.equals("send")) {
                 throw new IOException("Android no pudo programar el envío. Conservamos tus pendientes.");

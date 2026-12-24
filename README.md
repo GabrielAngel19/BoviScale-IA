@@ -4,9 +4,9 @@ Modelo experimental de estimación del peso bovino. Recibe una o dos fotografía
 
 ## BoviScale Campo para Android
 
-**Versión 0.5.0** · [APK firmado para el equipo](https://raw.githubusercontent.com/GabrielAngel19/BoviScale-IA/main/mobile/downloads/BoviScale-Campo.apk) · [Guía de sincronización y entrenamiento](equipo/README.md)
+**Versión 0.6.0** · [APK firmado para el equipo](https://raw.githubusercontent.com/GabrielAngel19/BoviScale-IA/main/mobile/downloads/BoviScale-Campo.apk) · [Guía de sincronización y entrenamiento](equipo/README.md)
 
-La pestaña **Equipo** permite vincular teléfonos, compartir de forma opcional el arete y ver estimaciones recientes en el panel cuando tienen WiFi con internet. Los pesajes nuevos se guardan sin señal y se envían cuando vuelve internet. Cada rancho tiene su propio ajuste central, independiente del entrenamiento del teléfono. El historial anterior y las pruebas sin vinculación permanecen locales.
+La pestaña **Equipo** permite vincular teléfonos, compartir de forma opcional el arete y ver estimaciones recientes y su historial por rancho en el panel cuando tienen WiFi con internet. Los pesajes nuevos se guardan sin señal y se envían cuando vuelve internet. Cada rancho tiene su propio ajuste central, independiente del entrenamiento del teléfono. El historial anterior y las pruebas sin vinculación permanecen locales.
 
 [Guía de instalación y entrenamiento](mobile/README.md) · [Verificar SHA-256](mobile/downloads/SHA256SUMS)
 

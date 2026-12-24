@@ -116,6 +116,7 @@ class ServiceTest(unittest.TestCase):
         phone = self.issue()
         linked = self.link(phone)
         path = TEAMS + "/" + self.group + "/live"
+        history_path = TEAMS + "/" + self.group + "/estimates"
         session = str(uuid4())
         row = dict(session=session, phase="estimating", animal=f"{7:064x}", tag=None,
                    date="2026-01-02", kg=None, girth=180.0, estimate=None, model=None)
@@ -130,10 +131,23 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(self.client.post("/api/live", headers=phone, json=done).status_code, 200)
         live = self.client.get(path, headers=self.admin).json["activity"]
         self.assertEqual((live[0]["tag"], live[0]["estimate"], live[0]["kg"]), ("0042", 397.4, 420.0))
+        for auth in ({}, phone):
+            self.assertEqual(self.client.get(history_path, headers=auth).status_code, 401)
+        estimates = self.client.get(history_path, headers=self.admin).json["estimates"]
+        self.assertEqual((estimates[0]["tag"], estimates[0]["estimate"], estimates[0]["model"]),
+                         ("0042", 397.4, "Fotos V1"))
+        self.assertNotIn("v1", estimates[0])
         other = self.admin_post(TEAMS, name="Otro")['group_id']
         self.assertEqual(self.client.get(TEAMS+"/"+other+"/live", headers=self.admin).json["activity"], [])
-        self.assertEqual(self.client.post("/api/live", headers=phone, json={"clear": True}).status_code, 200)
+        self.assertEqual(self.client.get(TEAMS+"/"+other+"/estimates", headers=self.admin).json["estimates"], [])
+        self.assertEqual(self.client.post("/api/live", headers=phone,
+                                          json={"clear": True, "hide_tags": False}).status_code, 200)
         self.assertEqual(self.client.get(path, headers=self.admin).json["activity"], [])
+        estimates = self.client.get(history_path, headers=self.admin).json["estimates"]
+        self.assertEqual(estimates[0]["tag"], "0042")
+        self.assertEqual(self.client.post("/api/live", headers=phone, json={"clear": True}).status_code, 200)
+        estimates = self.client.get(history_path, headers=self.admin).json["estimates"]
+        self.assertEqual((len(estimates), estimates[0]["tag"]), (1, None))
         self.client.post("/api/live", headers=phone, json=row)
         self.admin_post(REVOKE, device_id=linked["device_id"])
         self.assertEqual(self.client.get(path, headers=self.admin).json["activity"], [])

@@ -91,6 +91,22 @@
             <tbody id="live-rows"></tbody>
           </table>
         </section>
+        <section class="card estimate-history" aria-labelledby="estimates-title">
+          <div class="row">
+            <h2 id="estimates-title">Bovinos estimados</h2>
+            <input type="search" id="estimate-search" aria-label="Buscar estimación por arete" placeholder="Buscar por arete" maxlength="80" autocomplete="off">
+          </div>
+          <small id="estimate-count" role="status">Últimos 30 días · máximo 1,000 por rancho</small>
+          <table id="estimate-table" aria-labelledby="estimates-title" hidden>
+            <thead><tr><th>Arete</th><th>Estimación</th><th>Peso de báscula</th><th>Fecha</th><th>Perímetro</th><th>Método</th><th>Teléfono</th></tr></thead>
+            <tbody id="estimate-rows"></tbody>
+          </table>
+          <div id="estimate-pages" class="row" hidden>
+            <button id="estimate-previous" class="soft">Anterior</button>
+            <small id="estimate-page"></small>
+            <button id="estimate-next" class="soft">Siguiente</button>
+          </div>
+        </section>
         <section class="card weights" aria-labelledby="history-title">
           <div class="row">
             <h2 id="history-title">Historial de pesajes</h2>
@@ -133,7 +149,7 @@
           </section>
         </div>
       </div>
-      <footer>Las estimaciones en vivo se consultan mientras el panel está abierto y caducan tras una hora. Se envían por HTTPS solo desde teléfonos vinculados; no incluyen fotos. El arete original solo se muestra si se autorizó en el teléfono. Las pruebas y fotos originales permanecen en el dispositivo.</footer>
+      <footer>La actividad en vivo se consulta cada 3 segundos y caduca tras una hora. El historial conserva hasta 1,000 estimaciones por rancho durante 30 días. Se envían por HTTPS solo desde teléfonos vinculados; no incluyen fotos. El arete original solo se muestra si se autorizó en el teléfono.</footer>
       <span id="status" role="status"></span>
     </section>
   </main>
