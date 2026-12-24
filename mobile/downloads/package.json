@@ -1,6 +1,6 @@
 {
   "name": "@gabrielangel19/boviscale-campo-android",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Instalador firmado de pruebas de BoviScale Campo para Android ARM. Descarga directa en la ficha del paquete.",
   "repository": {
     "type": "git",

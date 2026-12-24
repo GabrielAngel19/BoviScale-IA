@@ -199,13 +199,14 @@ final class TeamSync {
     }
 
     /** Al pausar, ocultar aretes o desvincular, pide retirar la última vista en vivo. */
-    static void clearActivity(Context app, FieldStore.Team team) {
+    static void clearActivity(Context app, FieldStore.Team team, boolean hideTags) {
         if (team == null) return;
         try {
             ACTIVITY.execute(() -> {
                 try {
                     if (!internet(app, false)) return;
-                    post("/api/live", new JSONObject().put("clear", true), decrypt(team));
+                    JSONObject request = new JSONObject().put("clear", true).put("hide_tags", hideTags);
+                    post("/api/live", request, decrypt(team));
                 } catch (Exception ignored) {
                     // La vista caduca en el servidor aunque no llegue este aviso.
                 }

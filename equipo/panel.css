@@ -153,6 +153,16 @@ textarea { font: .92rem/1.4 monospace; resize: vertical; overflow-wrap: anywhere
 #live-table .live-estimating { color: #825216; font-weight: 700 }
 #live-table .live-complete { color: var(--leaf); font-weight: 700 }
 #live-table .live-failed, #live-table .live-stale { color: var(--muted); font-weight: 500 }
+.estimate-history { margin-top: 20px }
+#estimate-search { width: min(100%, 18rem); margin: 0 }
+#estimate-count { display: block; margin: 10px 0 }
+#estimate-table { table-layout: fixed }
+#estimate-table th, #estimate-table td { padding: 10px 7px; overflow-wrap: anywhere }
+#estimate-table tbody tr:first-child { background: transparent }
+#estimate-table tbody tr:nth-child(odd) { background: #f6f9f4 }
+#estimate-table tbody td { font-weight: 450 }
+#estimate-table tbody td:first-child { color: var(--leaf); font-weight: 750 }
+#estimate-pages { margin-top: 16px }
 #search-tag { width: min(100%, 18rem); margin: 0 }
 #weight-count { margin: 10px 0 }
 #weight-table { table-layout: fixed }
@@ -164,13 +174,19 @@ textarea { font: .92rem/1.4 monospace; resize: vertical; overflow-wrap: anywhere
 #weight-table .private-tag { color: var(--muted); font-weight: 400 }
 #tag-note { font-size: .86rem }
 #pages { margin-top: 16px }
-#live-table[hidden], #weight-table[hidden] { display: none }
+#live-table[hidden], #estimate-table[hidden], #weight-table[hidden] { display: none }
 @media(max-width: 650px) {
   #live-table thead { position: absolute; clip-path: inset(50%) }
   #live-table, #live-table tbody, #live-table tr { display: block }
   #live-table tr { padding: 10px; border-top: 1px solid var(--line) }
   #live-table th, #live-table td { display: flex; justify-content: space-between; gap: 12px; padding: 3px; border: 0 }
   #live-table td::before { content: attr(data-label); color: var(--muted); font-weight: 400 }
+  #estimate-table thead { position: absolute; clip-path: inset(50%) }
+  #estimate-table, #estimate-table tbody, #estimate-table tr { display: block }
+  #estimate-table tr { padding: 10px; border-top: 1px solid var(--line) }
+  #estimate-table th, #estimate-table td { display: flex; justify-content: space-between; gap: 12px; padding: 3px; border: 0 }
+  #estimate-table td::before { content: attr(data-label); color: var(--muted); font-weight: 400 }
+  #estimate-search { width: 100% }
   #search-tag { width: 100% }
   #weight-table thead { position: absolute; clip-path: inset(50%) }
   #weight-table, #weight-table tbody, #weight-table tr { display: block }

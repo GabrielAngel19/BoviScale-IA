@@ -74,7 +74,7 @@ export function Team({ranch}) {
         <Button title={status.shareTags ? 'Ocultar aretes' : 'Compartir aretes'} secondary
           disabled={busy} icon={status.shareTags ? 'eye-off' : 'eye'}
           onPress={() => status.shareTags
-          ? ask('¿Ocultar aretes?', 'El servidor retirará los aretes de los pesajes vinculados y de la actividad en vivo de este teléfono. Se conservarán los pesos.', 'hide', 'Ocultar')
+          ? ask('¿Ocultar aretes?', 'El servidor retirará los aretes de los pesajes y estimaciones guardados de este teléfono, y limpiará su actividad en vivo. Los pesos y resultados se conservarán.', 'hide', 'Ocultar')
             : ask('¿Compartir aretes de '+ranch+'?', 'El administrador podrá ver el arete original de los pesajes vinculados que conservas aquí y de los nuevos. Las fotos y capturas privadas quedan en el teléfono.', 'share', 'Compartir')}/>
         <Button title={status.paused ? 'Reanudar envíos' : 'Pausar envíos'} secondary
           icon={status.paused ? 'play' : 'pause'} disabled={busy}

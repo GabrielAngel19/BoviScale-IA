@@ -6,6 +6,7 @@
   const date = new Intl.DateTimeFormat('es-MX', {dateStyle: 'medium', timeStyle: 'short'});
   const number = new Intl.NumberFormat('es-MX', {minimumFractionDigits: 1, maximumFractionDigits: 1});
   let key = '', teams = [], task = null, idleTimer, liveTimer = null, liveController = null;
+  let estimateController = null, estimateRefreshAgain = false, liveLoaded = false, liveSessions = new Map();
   const current = () => teams.find(team => team.group_id === $('team').value);
 
   function node(tag, text, css) {
@@ -35,6 +36,7 @@
     key = '';
     teams = [];
     clearWeights();
+    clearEstimates();
     $('key').value = '';
     dialog.close();
     clearDialog();
@@ -148,7 +150,7 @@
     return item;
   }
 
-  let weights = [], page = 0;
+  let weights = [], page = 0, estimates = [], estimatePage = 0;
   const pageSize = 15;
   const quantity = new Intl.NumberFormat('es-MX', {maximumFractionDigits: 3});
 
@@ -166,15 +168,37 @@
     liveTimer = null;
     liveController?.abort();
     liveController = null;
+    estimateController?.abort();
+    estimateController = null;
+    estimateRefreshAgain = false;
+    liveLoaded = false;
+    liveSessions = new Map();
     $('live-rows').replaceChildren();
     $('live-table').hidden = true;
     $('live-count').textContent = '';
   }
 
+  function clearEstimates() {
+    estimates = [];
+    estimatePage = 0;
+    $('estimate-search').value = '';
+    $('estimate-rows').replaceChildren();
+    $('estimate-table').hidden = $('estimate-pages').hidden = true;
+    $('estimate-count').textContent = 'Últimos 30 días · máximo 1,000 por rancho';
+  }
+
   function renderLive(activity) {
     $('live-rows').replaceChildren();
+    let newEstimate = !liveLoaded;
     const now = Date.now() / 1000;
+    const currentDevices = new Set(activity.map(item => item.device_id));
+    for (const device of liveSessions.keys()) if (!currentDevices.has(device)) liveSessions.delete(device);
     for (const item of activity) {
+      const device = item.device_id;
+      if (item.phase === 'complete') {
+        if (liveSessions.has(device) && liveSessions.get(device) !== item.session) newEstimate = true;
+        liveSessions.set(device, item.session);
+      }
       const stale = now - item.updated > 90;
       let state, css;
       if (stale) [state, css] = ['Sin respuesta', 'live-stale'];
@@ -198,6 +222,37 @@
     $('live-count').textContent = activity.length
       ? activity.length + (activity.length === 1 ? ' teléfono con actividad reciente.' : ' teléfonos con actividad reciente.')
       : 'Sin estimaciones recientes. Los teléfonos vinculados aparecerán al iniciar una estimación con conexión.';
+    liveLoaded = true;
+    return newEstimate;
+  }
+
+  function renderEstimates() {
+    const query = $('estimate-search').value.trim().toLowerCase();
+    const found = query ? estimates.filter(row => row.tag?.toLowerCase().includes(query)) : estimates;
+    const start = estimatePage * pageSize;
+    const rows = found.slice(start, start + pageSize);
+    $('estimate-rows').replaceChildren();
+    for (const item of rows) {
+      const values = [item.tag || 'Arete oculto', quantity.format(item.estimate)+' kg',
+        item.kg == null ? '—' : quantity.format(item.kg)+' kg',
+        item.date.split('-').reverse().join('/'), item.girth == null ? '—' : quantity.format(item.girth)+' cm',
+        item.model, item.device];
+      const tr = node('tr');
+      values.forEach((value, index) => {
+        const cell = node('td', value);
+        cell.dataset.label = ['Arete','Estimación','Peso de báscula','Fecha','Perímetro','Método','Teléfono'][index];
+        tr.append(cell);
+      });
+      $('estimate-rows').append(tr);
+    }
+    $('estimate-table').hidden = !found.length;
+    $('estimate-count').textContent = found.length
+      ? (start+1)+'–'+(start+rows.length)+' de '+found.length+' estimaciones · últimos 30 días'
+      : query ? 'No hay estimaciones con ese arete en los últimos 30 días.' : 'Aún no hay bovinos estimados enviados desde este rancho.';
+    $('estimate-pages').hidden = found.length <= pageSize;
+    $('estimate-previous').hidden = estimatePage === 0;
+    $('estimate-next').hidden = start + pageSize >= found.length;
+    $('estimate-page').textContent = 'Página '+(estimatePage+1)+' de '+Math.ceil(found.length/pageSize);
   }
 
   function pollLive(group) {
@@ -211,13 +266,38 @@
       if (!response.ok) throw new Error();
       return response.json();
     }).then(result => {
-      if (key && current()?.group_id === group) renderLive(result.activity);
+      if (key && current()?.group_id === group && renderLive(result.activity)) pollEstimates(group);
     }).catch(() => {
       if (key && !controller.signal.aborted && current()?.group_id === group) {
         $('live-count').textContent = 'No se pudo actualizar la actividad; se intentará de nuevo.';
       }
     }).finally(() => {
       if (liveController === controller) liveController = null;
+    });
+  }
+
+  function pollEstimates(group) {
+    if (!key) return;
+    if (estimateController) {estimateRefreshAgain = true; return;}
+    const controller = estimateController = new AbortController();
+    fetch('/api/admin/teams/'+encodeURIComponent(group)+'/estimates', {
+      headers: {Authorization: 'Bearer '+key}, signal: controller.signal,
+      cache: 'no-store', mode: 'same-origin', credentials: 'omit', redirect: 'error',
+    }).then(async response => {
+      if (response.status === 401) {logout(); throw new Error();}
+      if (!response.ok) throw new Error();
+      return response.json();
+    }).then(result => {
+      if (key && current()?.group_id === group) {estimates = result.estimates; estimatePage = 0; renderEstimates();}
+    }).catch(() => {
+      if (key && !controller.signal.aborted && current()?.group_id === group) {
+        $('estimate-count').textContent = 'No se pudo actualizar el historial; se intentará de nuevo.';
+      }
+    }).finally(() => {
+      if (estimateController === controller) {
+        estimateController = null;
+        if (estimateRefreshAgain) {estimateRefreshAgain = false; pollEstimates(group);}
+      }
     });
   }
 
@@ -263,9 +343,13 @@
   $('search-tag').oninput = () => {page = 0; showWeights();};
   $('previous').onclick = () => {page--; showWeights();};
   $('next').onclick = () => {page++; showWeights();};
+  $('estimate-search').oninput = () => {estimatePage = 0; renderEstimates();};
+  $('estimate-previous').onclick = () => {estimatePage--; renderEstimates();};
+  $('estimate-next').onclick = () => {estimatePage++; renderEstimates();};
 
   async function render() {
     clearWeights();
+    clearEstimates();
     stopLive();
     const team = current();
     $('welcome').hidden = !!team;
@@ -290,11 +374,17 @@
     $('candidate').hidden = report.n < 5;
     $('devices').replaceChildren(...devices.map(deviceRow));
     if (!devices.length) $('devices').append(node('li', 'Agrega el primer teléfono para generar su código.'));
-    startLive(team.group_id);
     $('weight-count').textContent = 'Consultando pesajes…';
     try {
-      weights = (await api('teams/'+encodeURIComponent(team.group_id)+'/weights')).weights;
+      const [history, estimated] = await Promise.all([
+        api('teams/'+encodeURIComponent(team.group_id)+'/weights'),
+        api('teams/'+encodeURIComponent(team.group_id)+'/estimates'),
+      ]);
+      weights = history.weights;
+      estimates = estimated.estimates;
       showWeights();
+      renderEstimates();
+      startLive(team.group_id);
     } catch (error) {
       if (key) $('weight-count').textContent = 'No se pudo cargar el historial. Pulsa Actualizar.';
       throw error;

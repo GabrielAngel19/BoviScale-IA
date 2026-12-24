@@ -1,4 +1,4 @@
-# Equipo de campo · BoviScale 0.5.0
+# Equipo de campo · BoviScale 0.6.0
 
 [Panel privado](https://boviscale-equipo-production.up.railway.app/) · [APK de pruebas para Android ARM](https://raw.githubusercontent.com/GabrielAngel19/BoviScale-IA/main/mobile/downloads/BoviScale-Campo.apk) · [Guía del teléfono](../mobile/README.md)
 
@@ -34,6 +34,8 @@ Un código antiguo de Android no comparte el arete. Para usar esta opción, actu
 
 Con el panel abierto, el administrador consulta el rancho seleccionado cada 3 segundos. La vista muestra una fila por teléfono con su estado, hora, arete autorizado, estimación, peso de báscula, perímetro y método. El estado **Estimando…** aparece antes de terminar la inferencia; al finalizar se actualiza con el resultado. Una fila se elimina al revocar el teléfono y caduca tras una hora. La actividad no modifica ni reentrena el modelo central; el pesaje se procesa por la cola normal de sincronización.
 
+La sección **Bovinos estimados** guarda las estimaciones completas recibidas durante los últimos 30 días, hasta 1,000 por rancho. Permite buscar los aretes que se compartieron y muestra el resultado, método, fecha, perímetro y peso de báscula si se escribió durante la captura. Al ocultar aretes se borran sus valores originales de este historial, pero quedan la estimación y sus medidas. Al revocar un teléfono se conserva su historial de estimaciones.
+
 ## Entrenamiento e interpretación
 
 Se entrena un candidato privado por rancho desde 5 bovinos distintos, con hasta 200 bovinos. Se elige el pesaje más reciente por identificador y, a igualdad de fecha, el último cambio recibido. Se excluyen vistas repetidas. Una corrección o baja recalcula el candidato. Si quedan menos de 5 animales válidos, se retira el modelo descargable. El número de versión cuenta cambios aceptados en el conjunto.
@@ -68,4 +70,4 @@ print(sha256(key.encode()).hexdigest())
 PY
 ```
 
-El despliegue de Equipo está fijado a una revisión concreta. Antes de actualizarlo, comprueba el volumen, las pruebas y los cambios propuestos. Tras fusionar esta versión, el enlace del panel apunta al APK firmado de la versión 0.5.0 en la rama principal.
+El despliegue de Equipo está fijado a una revisión concreta. Antes de actualizarlo, comprueba el volumen, las pruebas y los cambios propuestos. Tras fusionar esta versión, el enlace del panel apunta al APK firmado de la versión 0.6.0 en la rama principal.

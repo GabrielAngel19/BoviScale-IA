@@ -41,8 +41,14 @@ CREATE TABLE IF NOT EXISTS live_status (
   animal TEXT NOT NULL, tag TEXT, date TEXT NOT NULL, kg REAL, girth REAL,
   estimate REAL, model TEXT, updated INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS estimate_history (
+  device_id TEXT NOT NULL REFERENCES devices, session TEXT NOT NULL, animal TEXT NOT NULL,
+  tag TEXT, date TEXT NOT NULL, kg REAL, girth REAL, estimate REAL NOT NULL,
+  model TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY(device_id, session)
+);
 CREATE INDEX IF NOT EXISTS device_team ON devices(group_id);
 CREATE INDEX IF NOT EXISTS recent ON events(device_id, date DESC, sequence DESC);
+CREATE INDEX IF NOT EXISTS estimate_recent ON estimate_history(device_id, updated DESC);
 """
 
 
@@ -220,10 +226,24 @@ def create_app(db_path, admin_hash):
             db.execute("DELETE FROM live_status WHERE updated<?", (cutoff,))
             rows = db.execute("""
                 SELECT l.session,l.phase,l.animal,l.tag,l.date,l.kg,l.girth,l.estimate,l.model,
-                       l.updated,d.name AS device
+                       l.updated,d.device_id,d.name AS device
                 FROM live_status l JOIN devices d USING(device_id)
                 WHERE d.group_id=? AND d.active=1 ORDER BY l.updated DESC""", (group,))
             return {"activity": [dict(row) for row in rows]}
+
+    @app.get("/api/admin/teams/<group>/estimates")
+    def estimates(group):
+        checked(group, UUID)
+        cutoff = int(time.time()) - 30 * 24 * 3600
+        with database(True) as db:
+            if not db.execute("SELECT 1 FROM teams WHERE group_id=?", (group,)).fetchone():
+                abort(404, "No se encontró el rancho.")
+            db.execute("DELETE FROM estimate_history WHERE updated<?", (cutoff,))
+            rows = db.execute("""
+                SELECT h.tag,h.date,h.kg,h.girth,h.estimate,h.model,h.updated,d.name AS device
+                FROM estimate_history h JOIN devices d USING(device_id)
+                WHERE d.group_id=? ORDER BY h.updated DESC LIMIT 1000""", (group,))
+            return {"estimates": [dict(row) for row in rows], "retention_days": 30}
 
     @app.post("/api/admin/devices")
     def invite():
@@ -312,10 +332,17 @@ def create_app(db_path, admin_hash):
     @app.post("/api/live")
     def ingest_live():
         with database(True) as db:
-            device, _ = authenticate(db)
+            device, group = authenticate(db)
             data = request.get_json(silent=True)
-            if data == {"clear": True}:
+            if isinstance(data, dict) and data.get("clear") is True:
+                if set(data) not in ({"clear"}, {"clear", "hide_tags"}):
+                    abort(400, "Revisa la solicitud de limpieza.")
+                hide_tags = data.get("hide_tags", True)
+                if type(hide_tags) is not bool:
+                    abort(400, "La opción de aretes no es válida.")
                 db.execute("DELETE FROM live_status WHERE device_id=?", (device,))
+                if hide_tags:
+                    db.execute("UPDATE estimate_history SET tag=NULL WHERE device_id=?", (device,))
                 return {"ok": True}
             keys = ("session", "phase", "animal", "tag", "date", "kg", "girth", "estimate", "model")
             if not isinstance(data, dict) or set(data) != set(keys):
@@ -342,13 +369,25 @@ def create_app(db_path, admin_hash):
                     raise ValueError
             except (TypeError, ValueError, OverflowError):
                 abort(422, "Revisa la fecha y las medidas de la estimación.")
+            updated = int(time.time())
             db.execute("""
                 INSERT INTO live_status VALUES(?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(device_id) DO UPDATE SET session=excluded.session,phase=excluded.phase,
                     animal=excluded.animal,tag=excluded.tag,date=excluded.date,kg=excluded.kg,
                     girth=excluded.girth,estimate=excluded.estimate,model=excluded.model,updated=excluded.updated""",
                        (device, session, phase, animal, tag.strip() if tag else None,
-                        day, kg, cm, estimate, model, int(time.time())))
+                        day, kg, cm, estimate, model, updated))
+            if phase == "complete":
+                db.execute("""
+                    INSERT OR REPLACE INTO estimate_history
+                    VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                           (device, session, animal, tag.strip() if tag else None,
+                            day, kg, cm, estimate, model, updated))
+                db.execute("DELETE FROM estimate_history WHERE updated<?", (updated - 30 * 24 * 3600,))
+                db.execute("""
+                    DELETE FROM estimate_history WHERE rowid IN (
+                        SELECT h.rowid FROM estimate_history h JOIN devices d USING(device_id)
+                        WHERE d.group_id=? ORDER BY h.updated DESC LIMIT -1 OFFSET 1000)""", (group,))
         return {"session": session, "phase": phase}
 
 
