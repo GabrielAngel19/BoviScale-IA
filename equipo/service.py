@@ -136,9 +136,14 @@ def create_app(db_path, admin_hash):
         """, (int(time.time()) - 3600,))
         db.execute("""
             DELETE FROM estimate_history WHERE rowid IN (
-                SELECT h.rowid FROM estimate_history h JOIN devices d USING(device_id)
-                ORDER BY h.updated DESC LIMIT -1 OFFSET 1000)
+                SELECT rid FROM (
+                    SELECT h.rowid AS rid, ROW_NUMBER() OVER (
+                        PARTITION BY d.group_id ORDER BY h.updated DESC, h.rowid DESC
+                    ) AS position
+                    FROM estimate_history h JOIN devices d USING(device_id)
+                ) WHERE position > 1000)
         """)
+        db.commit()
 
     @app.after_request
     def private(response):
