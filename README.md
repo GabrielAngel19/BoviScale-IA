@@ -2,6 +2,10 @@
 
 Modelo experimental de estimación del peso bovino. Recibe una o dos fotografías del mismo bovino y devuelve un peso en kg. Con dos fotos promedia las dos predicciones. La versión predeterminada, `field-bandas-v1`, utiliza MobileNetV2 en ONNX y un regresor Ridge.
 
+## BoviScale Campo para iPhone y web
+
+Abre la [aplicación de campo](https://boviscale-equipo-production.up.railway.app/campo/) en Safari y elige **Compartir → Agregar a Inicio**. Desde el icono instalado, entra con internet en **Mi rancho**. Espera **Lista sin conexión**, vincula el código de tu teléfono y descarga el historial. En campo puedes estimar por foto, guardar pesajes y exportar el historial en CSV. Al abrir la aplicación con conexión, los pendientes llegan al panel. [Guía de instalación y uso](equipo/PWA.md)
+
 ## BoviScale Campo para Android
 
 **Versión 0.6.0** · [APK firmado para el equipo](https://raw.githubusercontent.com/GabrielAngel19/BoviScale-IA/main/mobile/downloads/BoviScale-Campo.apk) · [Guía de sincronización y entrenamiento](equipo/README.md)

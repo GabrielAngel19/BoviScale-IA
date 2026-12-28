@@ -18,3 +18,15 @@ equipo/**
 !equipo/panel.css
 !equipo/panel.js
 !equipo/Dockerfile
+!equipo/build_campo.py
+!equipo/campo/
+!equipo/campo/**
+!mobile/
+mobile/**
+!mobile/android/
+mobile/android/**
+!mobile/android/export_model.py
+!mobile/android/notices/
+mobile/android/notices/**
+!mobile/android/notices/ONNXRuntime-LICENSE.txt
+!mobile/android/notices/ONNXRuntime-ThirdPartyNotices.txt

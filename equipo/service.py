@@ -126,6 +126,8 @@ def create_app(db_path, admin_hash):
 
     with closing(sqlite3.connect(db_path)) as db:
         db.executescript(SCHEMA)
+        if "can_download" not in {col[1] for col in db.execute("PRAGMA table_info(devices)")}:
+            db.execute("ALTER TABLE devices ADD COLUMN can_download INTEGER NOT NULL DEFAULT 0")
         if "tag" not in {col[1] for col in db.execute("PRAGMA table_info(events)")}:
             db.execute("ALTER TABLE events ADD COLUMN tag TEXT")
         db.execute("""
@@ -153,6 +155,11 @@ def create_app(db_path, admin_hash):
             "Content-Security-Policy": "default-src 'self'; form-action 'none'; frame-ancestors 'none'; "
                                        "base-uri 'none'; object-src 'none'",
         })
+        if request.path.startswith("/campo/"):
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; "
+                "img-src 'self' blob:; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; "
+                "base-uri 'none'; object-src 'none'")
         return response
 
     @app.errorhandler(HTTPException)
@@ -168,6 +175,11 @@ def create_app(db_path, admin_hash):
     @app.get("/panel.js")
     def panel():
         return send_from_directory(HERE, request.path[1:] or "panel.html")
+
+    @app.get("/campo/")
+    @app.get("/campo/<path:asset>")
+    def field_app(asset="index.html"):
+        return send_from_directory(HERE / "campo_dist", asset)
 
     @app.get("/healthz")
     def health():
@@ -237,7 +249,8 @@ def create_app(db_path, admin_hash):
         checked(group, UUID)
         cutoff = int(time.time()) - 3600
         with database(True) as db:
-            if not db.execute("SELECT 1 FROM teams WHERE group_id=?", (group,)).fetchone():
+            team = db.execute("SELECT version FROM teams WHERE group_id=?", (group,)).fetchone()
+            if not team:
                 abort(404, "No se encontró el rancho.")
             db.execute("DELETE FROM live_status WHERE updated<?", (cutoff,))
             rows = db.execute("""
@@ -245,7 +258,10 @@ def create_app(db_path, admin_hash):
                        l.updated,d.device_id,d.name AS device
                 FROM live_status l JOIN devices d USING(device_id)
                 WHERE d.group_id=? AND d.active=1 ORDER BY l.updated DESC""", (group,))
-            return {"activity": [dict(row) for row in rows]}
+            history = db.execute("""SELECT COUNT(*),MAX(h.rowid) FROM estimate_history h
+                                    JOIN devices d USING(device_id) WHERE d.group_id=?""", (group,)).fetchone()
+            return {"activity": [dict(row) for row in rows], "version": team["version"],
+                    "history_mark": f"{history[0]}-{history[1]}"}
 
     @app.get("/api/admin/teams/<group>/estimates")
     def estimates(group):
@@ -263,15 +279,20 @@ def create_app(db_path, admin_hash):
 
     @app.post("/api/admin/devices")
     def invite():
-        data = obj("group_id", "name")
+        raw = request.get_json(silent=True)
+        optional = ("can_download",) if isinstance(raw, dict) and "can_download" in raw else ()
+        data = obj("group_id", "name", *optional)
+        can_download = data.get("can_download", False)
+        if type(can_download) is not bool:
+            abort(400, "Revisa el permiso de descarga.")
         group = checked(data["group_id"], UUID)
         device = str(uuid4())
         code = "BS1-" + secrets.token_urlsafe(32)
         with database(True) as db:
             if not db.execute("SELECT 1 FROM teams WHERE group_id=?", (group,)).fetchone():
                 abort(404, "No se encontró el grupo.")
-            db.execute("INSERT INTO devices(device_id,group_id,name,digest,expires) VALUES(?,?,?,?,?)",
-                       (device, group, alias(data["name"]), digest(code), int(time.time()) + 48 * 3600))
+            db.execute("INSERT INTO devices(device_id,group_id,name,digest,expires,can_download) VALUES(?,?,?,?,?,?)",
+                       (device, group, alias(data["name"]), digest(code), int(time.time()) + 48 * 3600, can_download))
         return {"code": code, "device_id": device}, 201
 
     @app.post("/api/admin/revoke")
@@ -312,8 +333,29 @@ def create_app(db_path, admin_hash):
         with database(True) as db:
             device, group = authenticate(db, True)
             obj()
-            salt = db.execute("SELECT salt FROM teams WHERE group_id=?", (group,)).fetchone()[0]
-        return {"device_id": device, "group_id": group, "salt": salt}
+            team = db.execute("SELECT salt,teams.name,can_download FROM teams JOIN devices USING(group_id) "
+                              "WHERE device_id=?", (device,)).fetchone()
+        return {"device_id": device, "group_id": group, "salt": team["salt"],
+                "name": team["name"], "can_download": bool(team["can_download"])}
+
+    @app.get("/api/field/ranch")
+    def field_ranch():
+        with database(True) as db:
+            device, group = authenticate(db)
+            if not db.execute("SELECT can_download FROM devices WHERE device_id=?", (device,)).fetchone()[0]:
+                abort(403, "Este código solo permite enviar capturas.")
+            # Los aretes compartidos para el panel no pasan a otros teléfonos.
+            weights = db.execute("""
+                SELECT e.uuid AS id,e.device_id,substr(e.animal,1,12) AS animal,e.date,e.kg,e.girth
+                FROM events e JOIN devices d USING(device_id)
+                WHERE d.group_id=? AND e.kg IS NOT NULL ORDER BY e.date DESC,e.sequence DESC""", (group,))
+            cutoff = int(time.time()) - 30 * 24 * 3600
+            history = db.execute("""
+                SELECT h.session AS id,h.device_id,substr(h.animal,1,12) AS animal,h.date,h.kg,h.girth,
+                       h.estimate,h.model FROM estimate_history h JOIN devices d USING(device_id)
+                WHERE d.group_id=? AND h.updated>=? ORDER BY h.updated DESC LIMIT 1000""", (group, cutoff))
+            return {"group_id": group, "weights": [dict(row) for row in weights],
+                    "estimates": [dict(row) for row in history]}
 
     @app.post("/api/events")
     def ingest():
@@ -361,7 +403,7 @@ def create_app(db_path, admin_hash):
                     db.execute("UPDATE estimate_history SET tag=NULL WHERE device_id=?", (device,))
                 return {"ok": True}
             keys = ("session", "phase", "animal", "tag", "date", "kg", "girth", "estimate", "model")
-            if not isinstance(data, dict) or set(data) != set(keys):
+            if not isinstance(data, dict) or set(data) not in (set(keys), set(keys) | {"captured_at"}):
                 abort(400, "Revisa los campos de actividad.")
             session = checked(data["session"], UUID)
             phase = data["phase"]
@@ -385,21 +427,24 @@ def create_app(db_path, admin_hash):
                     raise ValueError
             except (TypeError, ValueError, OverflowError):
                 abort(422, "Revisa la fecha y las medidas de la estimación.")
-            updated = int(time.time())
-            db.execute("""
+            now = int(time.time())
+            captured = data.get("captured_at", now)
+            if type(captured) is not int or captured < 1 or captured > now + 300:
+                abort(422, "Comprueba la fecha y la hora del teléfono.")
+            updated = min(now, captured)
+            payload = (device, session, animal, tag.strip() if tag else None, day, kg, cm, estimate, model, updated)
+            if updated >= now - 90:
+                db.execute("""
                 INSERT INTO live_status VALUES(?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(device_id) DO UPDATE SET session=excluded.session,phase=excluded.phase,
                     animal=excluded.animal,tag=excluded.tag,date=excluded.date,kg=excluded.kg,
-                    girth=excluded.girth,estimate=excluded.estimate,model=excluded.model,updated=excluded.updated""",
-                       (device, session, phase, animal, tag.strip() if tag else None,
-                        day, kg, cm, estimate, model, updated))
+                    girth=excluded.girth,estimate=excluded.estimate,model=excluded.model,updated=excluded.updated
+                WHERE live_status.updated<=excluded.updated
+                  AND NOT (live_status.session=excluded.session AND live_status.phase='complete'
+                           AND excluded.phase!='complete')""", (device, session, phase, *payload[2:]))
             if phase == "complete":
-                db.execute("""
-                    INSERT OR REPLACE INTO estimate_history
-                    VALUES(?,?,?,?,?,?,?,?,?,?)""",
-                           (device, session, animal, tag.strip() if tag else None,
-                            day, kg, cm, estimate, model, updated))
-                db.execute("DELETE FROM estimate_history WHERE updated<?", (updated - 30 * 24 * 3600,))
+                db.execute("INSERT OR IGNORE INTO estimate_history VALUES(?,?,?,?,?,?,?,?,?,?)", payload)
+                db.execute("DELETE FROM estimate_history WHERE updated<?", (now - 30 * 24 * 3600,))
                 db.execute("""
                     DELETE FROM estimate_history WHERE rowid IN (
                         SELECT h.rowid FROM estimate_history h JOIN devices d USING(device_id)

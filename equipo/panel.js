@@ -7,6 +7,7 @@
   const number = new Intl.NumberFormat('es-MX', {minimumFractionDigits: 1, maximumFractionDigits: 1});
   let key = '', teams = [], task = null, idleTimer, liveTimer = null, liveController = null;
   let estimateController = null, estimateRefreshAgain = false, liveLoaded = false, liveSessions = new Map();
+  let historyMark = null;
   const current = () => teams.find(team => team.group_id === $('team').value);
 
   function node(tag, text, css) {
@@ -172,6 +173,7 @@
     estimateController = null;
     estimateRefreshAgain = false;
     liveLoaded = false;
+    historyMark = null;
     liveSessions = new Map();
     $('live-rows').replaceChildren();
     $('live-table').hidden = true;
@@ -267,7 +269,13 @@
       if (!response.ok) throw new Error();
       return response.json();
     }).then(result => {
-      if (key && current()?.group_id === group && renderLive(result.activity)) pollEstimates(group);
+      if (!key || controller.signal.aborted || current()?.group_id !== group) return;
+      if (result.version !== current().version && !task && !dialog.open) {
+        run(() => refresh(group));
+        return;
+      }
+      if (renderLive(result.activity) || historyMark !== result.history_mark) pollEstimates(group);
+      historyMark = result.history_mark;
     }).catch(() => {
       if (key && !controller.signal.aborted && current()?.group_id === group) {
         $('live-count').textContent = 'No se pudo actualizar la actividad; se intentará de nuevo.';
@@ -406,6 +414,8 @@
     $('context').textContent = phone ? 'Se vinculará a «' + current().name + '».' : 'Cada rancho recibe sus propios pesajes.';
     $('alias-label').textContent = phone ? 'Alias del teléfono' : 'Alias del rancho';
     $('confirm').textContent = phone ? 'Generar código' : 'Crear rancho';
+    $('download-option').hidden = !phone;
+    $('can-download').checked = false;
     $('register').hidden = false;
     $('invitation').hidden = true;
     $('register').onsubmit = event => {
@@ -420,7 +430,7 @@
           return;
         }
         const team = current();
-        const result = await api('devices', {group_id: team.group_id, name});
+        const result = await api('devices', {group_id: team.group_id, name, can_download: $('can-download').checked});
         $('title').textContent = 'Vincular teléfono';
         $('context').textContent = name + ' · ' + team.name;
         $('register').hidden = true;

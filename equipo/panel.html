@@ -53,6 +53,7 @@
         <input id="key" type="password" autocomplete="off" required maxlength="512" spellcheck="false">
         <button>Entrar al panel</button>
         <small>La clave solo se usa en esta sesión. El personal de campo recibe un código distinto por teléfono.</small>
+        <a href="/campo/">Abrir BoviScale Campo para iPhone y web</a>
       </form>
     </section>
     <section id="workspace" hidden>
@@ -145,6 +146,7 @@
             <div class="row"><h2>Teléfonos</h2><button id="add-device" class="soft">+ Agregar</button></div>
             <p>Usa un código por teléfono y rancho. Si un teléfono deja de colaborar, revoca su acceso aquí.</p>
             <a href="https://raw.githubusercontent.com/GabrielAngel19/BoviScale-IA/main/mobile/downloads/BoviScale-Campo.apk" target="_blank" rel="noopener noreferrer">Descargar APK para Android ↗</a>
+            <p><a href="/campo/">Instalar en iPhone o abrir en la web ↗</a></p>
             <ul id="devices"></ul>
           </section>
         </div>
@@ -160,6 +162,7 @@
       <label for="alias" id="alias-label"></label>
       <input id="alias" required maxlength="40" autocomplete="off" spellcheck="false">
       <small>Evita nombres personales, teléfonos y direcciones.</small>
+      <label id="download-option" hidden><input id="can-download" type="checkbox"> Permitir descargar los pesajes y estimaciones del rancho en este dispositivo</label>
       <p id="form-error" role="alert" hidden></p>
       <div class="actions">
         <button id="cancel" type="button" class="soft">Cancelar</button>
@@ -167,7 +170,7 @@
       </div>
     </form>
     <div id="invitation" hidden>
-      <p>Envía el código por un canal privado. Con internet, abre el rancho en BoviScale Campo, entra en <strong>Equipo</strong>, pega el código y pulsa <strong>Vincular este rancho</strong>.</p>
+      <p>Envía el código por un canal privado. En iPhone abre <a href="/campo/">BoviScale Campo</a> desde Inicio y entra en <strong>Mi rancho</strong> para vincularlo. En Android también puedes usar <strong>Equipo</strong> en la app.</p>
       <label for="code">Código de un solo uso</label>
       <textarea id="code" rows="4" readonly autocomplete="off" spellcheck="false"></textarea>
       <small>Caduca si no se activa en 48 horas. Al cerrar esta ventana ya no podrás verlo.</small>

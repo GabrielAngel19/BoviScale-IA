@@ -196,3 +196,6 @@ textarea { font: .92rem/1.4 monospace; resize: vertical; overflow-wrap: anywhere
   #weight-table tbody th { font-size: 1rem; font-weight: bold }
   #weight-table tbody th::before { content: 'Arete'; font-size: .85rem; font-weight: 500 }
 }
+#download-option[hidden]{display:none}
+#download-option{display:flex;align-items:center;gap:.6rem;margin:.75rem 0}
+#can-download{width:1.3rem;height:1.3rem;min-height:0;flex:none;margin:0}
