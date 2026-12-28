@@ -24,6 +24,7 @@ __pycache__/
 /mobile/android/app/build/
 /mobile/android/.kotlin/
 /mobile/*.log
+/equipo/campo_dist/
 
 # Copias completas restauradas con model/parts/restaurar.py
 /model/field-bandas-v3/dino.onnx

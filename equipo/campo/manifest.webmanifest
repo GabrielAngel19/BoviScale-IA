@@ -1,0 +1,16 @@
+{
+  "id": "/campo/",
+  "start_url": "/campo/",
+  "scope": "/campo/",
+  "name": "BoviScale Campo",
+  "short_name": "BoviScale",
+  "lang": "es-MX",
+  "description": "Estimación de peso y cuaderno de campo sin conexión.",
+  "display": "standalone",
+  "background_color": "#f7f6ee",
+  "theme_color": "#124737",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
